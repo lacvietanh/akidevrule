@@ -63,7 +63,7 @@ Run B7 steps 2–7 in order, fixing findings as they surface (this is a gate, no
 
 Then one dense summary (`agent.A4`): state derived → findings fixed (counts per gate step) → commits made → version minted or deferred with the reason → artifacts created → CI results (`release.B10`) → any owner-worded criteria self-decided this run, as an `agent.A3` decision block (`Decided: X · because Y · rejected Z (why) · reopen if W`) → anything left **unverified**, each with the rung that failed and the exact command that would settle it: a `Q` when it touches a flow the accumulation changed (push and deploy held), else an `N`.
 
-**The LAST block is the release copy, every run, in `release.B6`'s shape** — Headline, Short, Full, and the announce verdict — quoting the `releases.json` entry and GitHub Release body the run already wrote rather than composing a third text; a deferred version prints `deferred — no copy`. It is the owner's paste-ready text for whatever channel they announce on (a post, a notification, a store listing), and the text Phase 3 step 4 hands to the announce hook; the block never names a channel the project's own records do not.
+**The LAST block is the release copy, every run, in `release.B6`'s shape** — Headline, Short, Full, and the announce verdict — quoting the `releases.json` entry and GitHub Release body the run already wrote rather than composing a third text; a deferred version prints `deferred — no copy`. It is the owner's paste-ready text for whatever channel they announce on (a post, a notification, a store listing), and its Short tier, checked per `release.B6` Sending it, is the only text Phase 3 step 4 hands to the announce hook; the block never names a channel the project's own records do not.
 
 ## Boundaries
 
