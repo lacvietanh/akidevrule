@@ -1,5 +1,7 @@
 # WorkBuddy skill delivery — how the router reaches the desktop app
 
+Status: amended 2026-12-07, 2026-12-09 and 2026-12-16
+
 - **Start time:** 2026-10-26 18:44 +07
 - **Initial purpose:** the owner asked why `akirule` did not act inside WorkBuddy although it was installed machine-wide for Claude Code, Kiro, Grok, Antigravity and Codex. Constraints at the time: the WorkBuddy session had no `~/.claude/CLAUDE.md` import, and the only wiring was a hand-made symlink created earlier that day.
 - **Strategy:** inspect the installed app bundle and its config/cache files instead of guessing from the harness's own documentation; compare with the five targets `install.mjs` already syncs; run `METHOD-deep-think.md` over symlink vs real copy vs a generic `--skills-dir` flag; change the smallest thing that makes one install command cover every harness.
@@ -41,7 +43,7 @@ R1 direct tool output (skill invocation). R2 grep result plus config read, label
 - `install.mjs` (target constant, sync call, summary line)
 - `skills/akirule/SKILL.md` (Delivery row, Not-routed-here exception, `(core)` receipt row)
 - `docs/ref/fact-workbuddy-harness.md` (distilled facts from R1–R5)
-- `docs/plan/workbuddy-skill-target.md` (execution record and open watch item)
+- `docs/plan/done/workbuddy-skill-target.md` (execution record; watch item N1 closed 2026-12-07)
 - `docs/arch/rule-delivery-architecture.md` § WorkBuddy
 
 **Rejected/closed**
@@ -51,3 +53,9 @@ R1 direct tool output (skill invocation). R2 grep result plus config read, label
 - Writing `personalization.customPrompt` from the installer: app-owned state, and the repo's non-goals bar it (R5).
 
 **Cross-references:** `README.md`, repo `CLAUDE.md`, `skills/akihelp/SKILL.md`, `CHANGELOG.md` `[Unreleased]`, `docs/index.md`.
+
+## Amendments
+
+- 2026-12-16 · § R2: the consequence of nothing being resident or gated was recorded on 2026-12-13 in `docs/ref/fact-workbuddy-harness.md` ("Operational floor"): a session on a flash-tier model, with the rules loaded, deleted files by glob beyond recovery, announced a private link and fabricated state after a compaction. One session's account, carried here as the origin of that line; its transcript was not re-read for this entry. It also makes a compaction on WorkBuddy reported rather than unobserved, which the 2026-12-09 entry below could not yet say.
+- 2026-12-09 · Decision: the router's Delivery line now has WorkBuddy repeat the behavior-floor read after any compaction (`skills/akirule/SKILL.md`). Whether WorkBuddy compacts a session at all is unverified: no compaction has been observed there.
+- 2026-12-07 · § R4: the real-copy directory was not pruned — `ls -la ~/.workbuddy-ai/skills` on macOS lists all 12 installed skill folders (`aki-article-writer` … `noyap`), dated 2026-10-26 and 2026-10-28, six weeks after the install. Whether the app was restarted in between was not recorded. Why the earlier symlink disappeared stays unknown.

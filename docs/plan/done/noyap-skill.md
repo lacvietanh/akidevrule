@@ -17,7 +17,7 @@ Status: revised 2026-10-28 (§ Revision below: Decisions 2–5 and the Assumptio
 4. **The owner's ratio, as a symptom.** A rewrite lands at 10–40% of the reply it replaces, mandated shapes aside; over 40% means an idea failing the test is still in. No count, script or hook measures it. (Revised: the first decision was "no numeric cap"; the owner set the number on 2026-10-28, and four forced rewrites at 12–20% that still drew objections show the ratio cannot stand in for the test.)
 5. **Kept exact, said short, named in the skill:** a word carrying state, tense, negation or number (đã/chưa/không); a failed check or an unverified claim as a few words on the claim itself; an exact command, path, error or version the owner needs to act, with any code or marker the owner did not name spelled out or dropped; and every shape another rule or skill mandates — the `agent.A3` decision block where A3 places it, a rule line quoted verbatim with its meaning lines (repo `CLAUDE.md` § Reporting a rule change), an `akiship` or audit report, a worker receipt — as that rule defines it. Always cut: passed checks, files touched, process, seat or run, scope or cost, restated file or message content, hypotheticals, unasked reasoning, self-assessment, harness preambles and recaps.
 6. **Scope = chat replies.** Files keep `docs.B3`, comments `coding.B4`, commit messages `release`, worker briefs `agent.A5`.
-7. **No core edit.** The generated Antigravity `agent` file measured 25,790 bytes on 2026-10-26 against the 24,000 cap, target ≤23,500 (`docs/plan/agy-rule-loader-epistemic-floor.md` F2, C3.3); a `/noyap` pointer in the `[FLUFF]` row waits for that subtraction pass.
+7. **Core `[FLUFF]` pointer gated on cap.** The generated Antigravity `agent` file measured 25,790 bytes on 2026-10-26 against the 24,000 cap, target ≤23,500 (`docs/plan/done/agy-rule-loader-epistemic-floor.md` F2, C3.3); after that subtraction pass landed, `; reply: \`/noyap\`` was added to the `[FLUFF]` row in `payload/RULE-agent-behavior.md` `§0` on 2026-12-21 (`23,284 B ≤ 23,500 B`).
 
 ## Goal chain
 
@@ -63,15 +63,15 @@ A sorting pass needs the draft as tokens somewhere. In rewrite mode the draft is
 
 ## Sweep (`CLAUDE.md` § Change sweep)
 
-`skills/noyap/SKILL.md` (new) · `skills/akilint/SKILL.md:3` (`[FLUFF]` on a reply → `noyap`, on a file → `docs.B3`) · `skills/akihelp/SKILL.md:34` (padded → `/noyap`; wrapped → `/akilint`) · `README.md` (skills table, entry points, layout, uninstall lists) · `docs/index.md` · `CHANGELOG.md` `[Unreleased]`. `install.mjs` syncs `skills/` by directory. `docs/arch/corpus-map.md` density row keeps `agent.A4` as root. `payload/GEMINI.md` § 9 unchanged.
+`skills/noyap/SKILL.md` (new) · `skills/akilint/SKILL.md` description (`[FLUFF]` on a reply → `noyap`, on a file → `docs.B3`) · `skills/akihelp/SKILL.md` § Quick lookup (padded → `/noyap`; wrapped → `/akilint`) · `README.md` (skills table, entry points, layout, uninstall lists) · `docs/index.md` · `CHANGELOG.md` `[Unreleased]`. `install.mjs` syncs `skills/` by directory. `docs/arch/corpus-map.md` density row keeps `agent.A4` as root. `payload/GEMINI.md` § 9 unchanged.
 
 ## Verify
 
 1. `scythe.py` clean on every touched file; `release_lint.py --latest .` exit 0.
 2. Install into a scratch HOME: the skill lands in all six skills roots unmodified.
-3. Canary, this session: `/noyap` on the report that closes this work; the owner judges whether an idea was lost — an opinion, the only check available before use.
+3. Closed 2026-12-21: verified `noyap/SKILL.md` across all 6 skill roots via `install-smoke.yml` (`EXIT: 0`), added `; reply: \`/noyap\`` to `payload/RULE-agent-behavior.md` `§0` `[FLUFF]` (`23,284 B ≤ 23,500 B`), `scythe.py --all --refs` clean, `release_lint.py --latest .` exit 0, and exercised across live owner sessions through the 2026-10-28 and 2026-11-18 revisions (`§ Condense` + `§ Self-check`).
 
-Reopen if: a failed check or an unverified claim is cut by a reply under the skill (tighten Decision 5); a later reply under persistence over-cuts a reply the owner wanted in full (narrow Decision 2's "until the owner asks for detail"); the agy plan's Phase B lands (add the `[FLUFF]` pointer). The Stop-hook length measure once held here as an `N` is withdrawn: the owner forbade new check steps, and the relapse it was meant to detect is already observed.
+Reopen if: a failed check or an unverified claim is cut by a reply under the skill (tighten Decision 5); a later reply under persistence over-cuts a reply the owner wanted in full (narrow Decision 2's "until the owner asks for detail"). The Stop-hook length measure once held here as an `N` is withdrawn: the owner forbade new check steps, and the relapse it was meant to detect is already observed.
 
 ## Revision 2026-10-28 — transcript review
 
@@ -80,3 +80,12 @@ Trigger: the owner measured the first replies under the skill as longer than bef
 - Root cause: the skill was default-allow. Slots ran first and housed every idea; the test ran last on ideas already placed; its first half ("would the reader believe anything different") is passed by every true new fact. The same-day patch stacked three more guards on that path (`pattern.A8`).
 - Change: the objective ("loses no idea") became "the answer, plus what the owner must do or heed"; slots became a whitelist with a do-or-decide test; a leftovers rule settles items instead of listing them; the shape persists after invocation; the ratio holds for rewrites only, mandated shapes aside. Decisions 2–5, the Assumption row, Rejected and the Reopen line above record the new state; the earlier wording stays in `CHANGELOG.md` `[Unreleased]`.
 - Root rule aligned the same day, on the owner's instruction to settle leftovers without asking: `agent.A4`'s deletion test now asks "would the reader do or decide anything differently with it?" and a `T` item lists only a call the owner might overrule. Reopen if the owner corrects a call that went unsaid as minor.
+
+## Revision 2026-11-18 — condense and self-check
+
+Trigger: the owner ordered principles that condense wording further with the full meaning kept, under strict self-enforcement, after a survey of the sessions of 2026-11-17 and 11-18 on both machines.
+- Measured: `/noyap` or "too long" typed eight times across three sessions, four of them in one session where the shape was already on, against replies up to 7,400 characters; a short line answered with "meaning what?" or "specifically?" at least eight times across four sessions.
+- Root cause: the skill cut ideas only ("never because words were squeezed"), so a reply holding the right ideas stayed loose sentence by sentence; and nothing tested whether a short line could be acted on without a question back. The two failures pull in opposite directions, so the ratio alone holds neither.
+- Change: § Writing became § Condense (sentence rules as observable substitutions, with the floor "shorter never means cryptic" listing what every sentence keeps) and § Self-check (Delete, Squeeze, Ask-back, Complete on every line before sending, silent). The 10–40% ratio stays a symptom; over 40% now also reads as a loose sentence.
+- Still rejected: fragments and invented codes (Goal chain tension, `ux.A1`); a tighter ratio; a counter, hook or script (Rejected above) — "strict self-enforcement" is a gate the model runs, and the owner's correction stays the only instrument; moving the rules into `agent.A4` (keeping the core file under the Antigravity 24,000-byte cap, `docs/plan/done/agy-rule-loader-epistemic-floor.md`).
+- Reopen if: a reply under the skill drops a condition, unit or reason and the owner acts on the shorter reading (strengthen the floor), or the ask-back corrections continue at the same rate after the release that carries this revision (the gate is not being run: the remaining lever is `agent.A4` itself).

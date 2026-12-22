@@ -1,15 +1,15 @@
 # Test isolation must hold on every entry, not only the suite command
 
-Status: proposed 2026-10-23, not executed. Evidence: aki-mcp-sv `docs/plan/test-bare-run-isolation.md` (incident, measurements, phase 1 already applied there).
+Status: executed 2026-12-09 in the working tree, not yet released — C1 and C2 landed in `payload/RULE-test.md` (B2 in the wording there: inherited path variables dropped, a single-file run imports the preload first, the suite fails a file that does not; B3 residue on the real HOME paths the project writes, worded as "no file the run changed" because a hash of an agent config dir differs whenever the session itself writes its transcript), C4 in `skills/akirule/SKILL.md`. C3 landed in `skills/akiflow/scripts/suite_lint.py`: `[UNBOUND]` and `[ENVLEAK]`, each seen red then green on a seeded fixture. Verify 1 ran against that suite as it is today, not as this plan froze it: the repository has since bound every file, so the run shows no `[UNBOUND]` on its 58 runner files and no `[ENVLEAK]`; the 13-file count under Verify is the 2026-10-23 state. `[UNBOUND]` reads the nearest `package.json`'s `test` script only, so a nested package run by a parent's script is not judged. A second occurrence since: in a second repo, a single-file run of `scripts/runtime-synthetic.test.mjs` wrote under the real app data dir (note task-1795353676874); its two extra proposals are not adopted — a ban on reading `HOME` in test files is what the binding already makes safe, and a sentinel check is the "suite fails a file that does not" clause. Evidence: a downstream MCP repo's `docs/plan/test-bare-run-isolation.md` (incident, measurements, phase 1 already applied there).
 
 ## Evidence
 
 | # | Finding | Source |
 |---|---|---|
-| F1 | A bare single-file run (`node test/rule-gate.test.js`) skipped the suite preload and wrote one-line stubs over the real `~/.aki/akidevrule/RULE-coding.md`, `RULE-pattern-core.md`, `RULE-docs.md` and deleted `route-map.json`; every session on the machine loaded empty rules and the route guard lost its map until a reinstall 7 minutes later. | aki-mcp-sv incident 2026-10-22 22:51 |
+| F1 | A bare single-file run (`node test/rule-gate.test.js`) skipped the suite preload and wrote one-line stubs over the real `~/.aki/akidevrule/RULE-coding.md`, `RULE-pattern-core.md`, `RULE-docs.md` and deleted `route-map.json`; every session on the machine loaded empty rules and the route guard lost its map until a reinstall 7 minutes later. | downstream MCP repo incident 2026-10-22 22:51 |
 | F2 | The suite had exactly the shape `test.B2` prescribes (one `--import` preload giving a fresh HOME/TMP). The rule and its detector both certified it: `skills/akiflow/scripts/suite_lint.py:81` treats a preload as making `[HOMEREAD]` and cleanup tags moot. | `payload/RULE-test.md` B2, `suite_lint.py:81` |
-| F3 | Single-file runs are routine, not misuse: the session that caused F1 ran five test files that way in one turn. A rule telling agents to use the suite command would be skipped the same way. | aki-mcp-sv council room 2026-10-22, lead #3 |
-| F4 | A second leak the preload did not cover: the app under test exports its real data dir (`AKI_MCP_DATA_DIR`) into its own env, and every shell it starts inherits it. Even the full suite, run from such a shell, read the real `setting.json` (4 of 60 tests failed on it) and one test would have rewritten the live task registry. `B2` lists `HOME`, `USERPROFILE`, `TMP*`, `XDG_*` only. | aki-mcp-sv measurement 2026-10-23 02:25 |
+| F3 | Single-file runs are routine, not misuse: the session that caused F1 ran five test files that way in one turn. A rule telling agents to use the suite command would be skipped the same way. | downstream MCP repo council room 2026-10-22, lead #3 |
+| F4 | A second leak the preload did not cover: the app under test exports its real data dir (`AKI_MCP_DATA_DIR`) into its own env, and every shell it starts inherits it. Even the full suite, run from such a shell, read the real `setting.json` (4 of 60 tests failed on it) and one test would have rewritten the live task registry. `B2` lists `HOME`, `USERPROFILE`, `TMP*`, `XDG_*` only. | downstream MCP repo measurement 2026-10-23 02:25 |
 | F5 | Blast radius is machine-wide and partly irreversible: the rule corpus every agent loads, a live task registry. `proportion.B1` protects it on blast radius alone. | F1, F4 |
 
 Root cause: `B2` makes isolation a property of one command, not of every way a test process can start, and names a fixed variable list instead of "everything the code under test reads as a path".
@@ -48,7 +48,7 @@ Not changed: `test.A1` already says write as few tests as possible; no new rule 
 
 ## Verify
 
-1. `suite_lint.py` on aki-mcp-sv today: `[UNBOUND]` on exactly the 13 test files that still lack the import (phase 2 there), none on the 30 bound ones; `[ENVLEAK]` none (its preload drops `AKI_*`/`MCP_*`).
+1. `suite_lint.py` on the downstream MCP repo today: `[UNBOUND]` on exactly the 13 test files that still lack the import (phase 2 there), none on the 30 bound ones; `[ENVLEAK]` none (its preload drops `AKI_*`/`MCP_*`).
 2. Fixture red/green for both detectors.
 3. `python3 skills/akiflow/scripts/scythe.py` / `release_lint.py --latest` clean on the changed files.
 

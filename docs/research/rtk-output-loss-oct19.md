@@ -1,6 +1,6 @@
 # rtk output loss — what it drops, how the world treats it, and an accuracy-first setup
 
-Status: amended 2026-10-20
+Status: amended 2026-12-07
 
 ## Start time
 
@@ -66,7 +66,7 @@ R1–R4 and the tested rows of R2 verified by source lines and sandbox runs (raw
 
 Accuracy-first, not abandonment. rtk violates "accuracy over savings" for every command family whose output is counted, quoted, diffed or used to claim absence, and upstream offers no lossless mode. The safe remainder (`git status/add/commit/push/pull`, package installs, build logs) still saves real noise. So: exclude the evidence-bearing families from the rewrite (R3, the only lossless knob for Rust filters), keep recall on with a larger store, never touch `filters.toml`, and add one verification line for the families that stay compressed.
 
-- **Action:** `../plan/rtk-accuracy-first.md` — executed 2026-10-19 as an opt-in installer step (`install.mjs --rtk` or a terminal prompt), `coding.B3` one bullet, `README.md` § Optional: rtk.
+- **Action:** `../plan/done/rtk-accuracy-first.md` — executed 2026-10-19 as an opt-in installer step (`install.mjs --rtk` or a terminal prompt), `coding.B3` one bullet, `README.md` § Optional: rtk.
 - **Cross-references:** `../plan/done/full-file-reads.md` (R4, V3: a `cat` of a rule file is lossless in 0.50.0, and the exclusion makes it independent of rtk's version).
 
 ## Amendments
@@ -78,3 +78,4 @@ Accuracy-first, not abandonment. rtk violates "accuracy over savings" for every 
 - 2026-10-19 · § R2, R4, test-runner caps and `gh`/`docker` filters "read, not run": confirmed from `src/core/truncate.rs` at `v1.0.1` — test failures bind `CAP_WARNINGS` 10, errors 20, flat lists (PRs, services, packages) 20, inventories (`pip list`, `docker images`) 50; `gh`, `glab`, `psql`, `aws`, `kubectl`, `oc`, `docker` are rtk filter commands, so excluding them is grounded.
 - 2026-10-19 · § Verification, config path: `src/core/user_dirs.rs` at `v1.0.1` resolves it as `dirs::config_dir()/rtk` — `$XDG_CONFIG_HOME` or `~/.config` on Linux, `~/Library/Application Support` on macOS, RoamingAppData on Windows — with no env override. The dev box was upgraded 0.50.0 → 1.0.1 the same day; the exclusions held unchanged, and `rtk gain` now reports 901.6K tokens saved (29.5%) lifetime under the new accounting, versus 2.7M (50.9%) before — the two are not comparable.
 - 2026-10-20 · § R3, Mac version: the Mac was upgraded 0.47.0 → 1.0.1 (Homebrew); its existing `[hooks] exclude_commands` held — through `rtk hook claude`, `ls -la`, `grep -rn`, `git -C <dir> diff`, `jq -c`, `cd … && ls | head` and `cat` pass raw, `git status` is still rewritten.
+- 2026-12-07 · Decision, P4 of `../plan/done/rtk-accuracy-first.md` (dev box, rtk 1.0.1, accuracy-first `exclude_commands` in place): lifetime `rtk gain` reads 8,331 commands and 903.8K tokens saved (29.4%), against 8,263 and 901.6K (29.5%) on 2026-10-19. The `commands` table of `~/.local/share/rtk/history.db` from 2026-10-20 to 2026-12-04 (last row) holds 68 commands, 9,576 input tokens and 2,212 saved: 2 `cargo` runs saved 2,152 (97%), 59 `git status` runs saved 21 of 5,417, the rest (`git worktree`, `npx tsx`) about 0. That is negligible next to Claude Code's native offload of Bash output past ~30,000 characters (R7), so `README.md` § Optional: rtk now says rtk is optional and not needed; the installer offer is unchanged. The Decision stands.

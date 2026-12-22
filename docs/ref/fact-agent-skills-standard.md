@@ -1,6 +1,6 @@
 # Agent Skills is a shared open standard — Claude Code ↔ Antigravity/AGY
 
-`updated 2026-09-30 · v3.5.0`
+`updated 2026-12-13 · v3.9.0`
 
 Not `AGENTS.md` (the repo instruction file). That standard: `docs/ref/fact-agents-md-standard.md`.
 
@@ -22,7 +22,7 @@ The only real difference is **where each platform looks for skills**, not the fo
 | Project-level | `.claude/skills/` | `.agents/skills/` (vendor page 2026-09-30; older secondary sources say `.agent/skills/`) |
 | Global (this repo's target) | `~/.claude/skills/` | `~/.gemini/config/skills/` (Antigravity 2.0 and IDE per vendor page; the CLI documents `~/.gemini/antigravity-cli/skills/`, and on this repo's installs discovers the skills through `skills.json` — see Trail) |
 
-This repo already deploys to the two global paths — the installer's skill sync (now `install.mjs`'s `syncAkiSkills()`) was already syncing the same folder to `~/.gemini/config/skills/` unmodified (plain file copy, rsync `--delete` semantics, no rsync binary) before this finding was verified; only the *source-repo* layout (`claude/skills/` implying Claude ownership) was inaccurate to what was actually happening.
+This repo already deploys to six global skill roots via `install.mjs`'s `syncAkiSkills()` (plain per-folder copy with managed-names-only prune, no `rsync` binary): `~/.claude/skills/` (Claude Code), `~/.gemini/config/skills/` (Antigravity / AGY), `~/.agents/skills/` (Codex CLI, Cursor, and Qoder Desktop legacy-compat — see `fact-qoder-harness.md`), `~/.kiro/skills/` (Kiro CLI), `~/.grok/skills/` (Grok CLI), and `~/.workbuddy-ai/skills/` (WorkBuddy — see `fact-workbuddy-harness.md`), matching `CLAUDE.md` § Source of truth. Only the earlier *source-repo* layout (`claude/skills/` implying Claude ownership) was inaccurate to what was actually happening.
 
 Ollama CLI auto-loads every skill under `~/.claude` with no deploy step of its own — observed 2026-08-07.
 

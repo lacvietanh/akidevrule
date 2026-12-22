@@ -1,6 +1,6 @@
 # rtk, accuracy first — offer it, but never let it drop evidence
 
-Status: executed 2026-10-19 (P1–P3), every V item closed the same day against rtk 1.0.1; P4 is a dated follow-up on the dev box. Evidence: `../research/rtk-output-loss-oct19.md`.
+Status: executed 2026-10-19 (P1–P3), every V item closed the same day against rtk 1.0.1; P4 closed 2026-12-07 (README now says rtk is not needed). Evidence: `../../research/rtk-output-loss-oct19.md`.
 
 ## Principle
 
@@ -56,7 +56,7 @@ Needed because test runners stay compressed and cap their failure list at 10–2
 - [x] **P1 · G1 in `install.mjs`** (2026-10-19). Sandbox-`HOME` fixture with a fake `rtk` on `PATH`: no rtk → hint line, no file; rtk without `--rtk` (no TTY) → untouched; `--rtk` → written; re-run → byte-identical, no backup left; other table only → appended; `[hooks]` without the key → inserted inside the table; user's own list → kept, missing names printed; opt-out line → skipped. Then real rtk 0.50.0 reading the generated file via `XDG_CONFIG_HOME` through the hook JSON: `ls -la`, `grep -rn`, `git -C … diff`, `jq -c`, `cd … && ls | head` pass raw; `git status` still rewritten. The same cases run in `.github/workflows/install-smoke.yml` on ubuntu, macos and windows.
 - [x] **P2 · G2** in `payload/RULE-coding.md` (2026-10-19), with the change sweep: `docs/arch/corpus-map.md` "what a passing check proves" lens, `README.md`, `CHANGELOG.md`.
 - [x] **P3 · G3** README section, install step, uninstall line, installer summary lines (2026-10-19).
-- [ ] **P4 · validate the offer** on the dev box from 2026-11-02: `rtk gain` by command against the 2026-10-19 baseline taken right after the upgrade to 1.0.1 — lifetime 901.6K tokens "saved" (29.5%), 8,263 commands; 1.0.0 changed the accounting (oversized outputs no longer count toward the headline rate), so the pre-upgrade 2.7M / 50.9% figure is not comparable. If what remains saved is negligible next to the native offload, downgrade the README from "optional, offered" to "optional, not needed". Record in an `## Amendments` entry of the research doc. Reminder lives in the dev box's `~/.claude/CLAUDE.local.md`.
+- [x] **P4 · validate the offer** — closed 2026-12-07 on the dev box: 68 commands and 2,212 tokens saved from 2026-10-20 to 2026-12-04, 97% from two `cargo` runs, negligible next to the native offload; README § Optional: rtk now reads optional, not needed; numbers in the research doc's `## Amendments` 2026-12-07. Originally: on the dev box from 2026-11-02: `rtk gain` by command against the 2026-10-19 baseline taken right after the upgrade to 1.0.1 — lifetime 901.6K tokens "saved" (29.5%), 8,263 commands; 1.0.0 changed the accounting (oversized outputs no longer count toward the headline rate), so the pre-upgrade 2.7M / 50.9% figure is not comparable. If what remains saved is negligible next to the native offload, downgrade the README from "optional, offered" to "optional, not needed". Record in an `## Amendments` entry of the research doc. Reminder lives in the dev box's `~/.claude/CLAUDE.local.md`.
 
 ## rtk 1.0.1 — what changed since the research (read 2026-10-19)
 
