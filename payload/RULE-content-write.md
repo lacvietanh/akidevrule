@@ -22,7 +22,7 @@ These rules apply to all product content: interface text, meta titles/descriptio
 ### B1. Interface text patterns
 - Action buttons should usually start with verbs
 - Field labels and setting names should usually be noun-based
-- Error messages should state the problem first, then the next action if needed
+- Error messages should state the problem first, then the next action if needed — never guess a single cause on a catch-all error branch (`coding.C1`)
 - Empty states should explain what is missing and what the user can do next
 
 ### B2. Writing style — density is enforced, not preferred

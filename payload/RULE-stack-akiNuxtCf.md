@@ -1,6 +1,6 @@
 # Stack Rule — Nuxt 4 + Cloudflare
 
-<!-- Address map: stack.A1-3 · stack.B1-5 · stack.C1-8 (⟨Aki⟩) -->
+<!-- Address map: stack.A1-4 · stack.B1-5 · stack.C1-8 (⟨Aki⟩) -->
 
 ## Stack
 Nuxt 4 · Vue 3 · Tailwind v4 · @nuxtjs/i18n · @nuxtjs/seo · SweetAlert2 · FontAwesome 7.2 · aki-info-detect
@@ -28,13 +28,20 @@ Nuxt 4 · Vue 3 · Tailwind v4 · @nuxtjs/i18n · @nuxtjs/seo · SweetAlert2 · 
 - Do not enable `nodejs_compat` in `wrangler.toml` unless upstream issues are confirmed fixed
 - Trailing slash: `trailingSlash: true` everywhere (routing, canonical, og:url, sitemap, schema.org) — canonical config lives in the i18n section below
 - Site origin: `site.url` in `nuxt.config` is the single source, read through `useSiteConfig().url` (nuxt-site-config, bundled with `@nuxtjs/seo`) inside the one URL helper the SEO composable and schema use; never a `'https://domain'` literal in a composable, page, component or content record. URL form: `seo.A6`
-- Never call h3's `readBody()` in a DELETE handler. On workerd, reading a body the runtime never actually attached to a DELETE request hangs the promise instead of rejecting it — the platform then kills the request as a bare 500 with no stack trace. This reproduces on real Cloudflare Pages/Workers but NOT under `nuxt dev` (Node), so it survives local testing and only surfaces in production. Pass the id (or any DELETE payload) via query string on both client and server instead — never body.
-- After the response, keep the isolate alive with `event.context.cloudflare.context.waitUntil` (the path live notify modules use on tachnhac / vstshop / tuvi / kinhdich). Nitro 2.13 also wraps the same CF context as `event.waitUntil`. Do not copy Nitro v3 docs onto this stack: v3 puts the platform on `event.req.runtime.cloudflare`, and `event.req.waitUntil` does not exist on 2.13, so the isolate dies. `nuxt dev` cannot prove isolate lifetime. A 200 that returns before the background work is not evidence the work ran.
+- Never call h3's `readBody()` in a DELETE handler: on workerd, reading an unattached DELETE body hangs the promise until the platform kills it as a bare 500 (does not reproduce under `nuxt dev` on Node). Pass DELETE payloads via query string on client and server.
+- Keep the isolate alive after the response with `event.context.cloudflare.context.waitUntil` (Nitro 2.13 also wraps it as `event.waitUntil`). Never copy Nitro v3 docs (`event.req.runtime.cloudflare` / `event.req.waitUntil` do not exist on Nitro 2.13, so the isolate dies silently). `nuxt dev` cannot prove isolate lifetime; a 200 returned before background work completes proves nothing.
 
 ### A3. Preset and output
 - Use `cloudflare_pages`, not `cloudflare_module`
 - Output directory is `dist/`
 - `wrangler.toml` must keep `pages_build_output_dir = "dist"`
+
+### A4. Environment variables & secrets (`.dev.vars` vs `.env` vs CF Pages)
+- **Server secrets live in `.dev.vars` (local) + Cloudflare Pages Encrypted Secrets (prod), read via `event.context.cloudflare.env`:** Never use `useRuntimeConfig()` for new server secrets (missing `event` yields empty values on Workers; missing `NUXT_*` mapping in `nuxt.config.ts` drops values silently; does not expose D1/R2/KV bindings).
+- **`.env` is strictly for build-time, `nuxt.config.ts`, and `NUXT_PUBLIC_*`:** Never duplicate server secrets into `.env`. Put non-secret server flags in `wrangler.toml [vars]`.
+- **Local dev fails closed with zero secrets:** `npm run dev` must boot cleanly without `.dev.vars`/`.env`; integrations missing keys hide themselves or return `503`. Never place live production secrets or production notification bots on local machines (use sandbox/test keys only; CF Pages Preview uses separate sandbox flags, e.g. `PAYMENT_ENV=sandbox`, + sandbox keys).
+- **Never hardcode new secrets or webhook tokens in source** (even in private repos); load from env secrets and fail closed with `503` using Web Crypto `crypto.subtle.timingSafeEqual` (compare equal-length byte buffers or fixed-length SHA-256 digests — never `node:crypto`).
+- **`.gitignore` must include all 6 env lines** (`.env`, `.env.*`, `!.env.example`, `.dev.vars`, `.dev.vars.*`, `!.dev.vars.example`) with each `!` negation placed after its matching glob; every site with server secrets must commit a blank/sandbox `.dev.vars.example`.
 
 ## B. Render · i18n · Vue patterns
 
@@ -118,15 +125,14 @@ ONE mechanism for every site on this stack. Do not reinvent it per page; any dri
 - One `<ScrollToTop>` in the layout. No per-page back-to-top. Back-to-home is the Home crumb — no separate back-to-home button.
 
 ### C3. Layout width — single source of truth
-The layout (`default.vue`'s outer content wrapper, e.g. `max-w-7xl mx-auto px-4 sm:px-6 lg:px-8`) is the ONLY place page/content width is decided for the whole site.
+The layout (`default.vue`'s outer content wrapper, e.g. `max-w-7xl mx-auto px-4 sm:px-6 lg:px-8`) is the ONLY place site-wide page width is set.
 
-- A page (`app/pages/**/*.vue`) or app/tool page (e.g. a mini-app's `app.vue`) must never put its own `max-w-*` (Tailwind) or a custom CSS `max-width` on its outermost template element. Nesting a second, narrower container inside the layout's wrapper silently shrinks that one route below the site-wide standard and drifts wider over time as different pages pick different values with no functional reason (seen in production: `max-w-3xl` through `max-w-7xl` scattered across routes, plus a scoped CSS container fully disconnected from the layout's width).
-- If a page or app already has its own `max-w-*`/`max-width` wrapper on its outermost element, delete it — it must inherit the layout's width, not redeclare its own.
-- Narrower widths are still fine on an inner **reading-measure or widget** element nested *inside* an already full-width page — a short intro paragraph, a search box, an article's prose column. That is deliberate typography/component sizing, not page layout, and is not what this rule forbids.
-- If a page or app genuinely needs to be full-bleed or a different overall width than the layout's standard, that is a conscious layout decision — it belongs in the layout (or a documented, named per-route exception), never quietly overridden inside the page.
+- Never put a `max-w-*` or custom CSS `max-width` on a page's (`app/pages/**/*.vue`) or mini-app's outermost template element; delete any existing one so every route inherits the layout width instead of drifting narrower.
+- Inner **reading-measure or widget** containers nested inside a full-width page (intro paragraph, search box, article prose column) may still set narrower widths.
+- Full-bleed or non-standard route widths belong in the layout (or a documented per-route layout exception), never quietly overridden inside a page.
 
 ### C4. Admin isolation — English-only, `i18n.pages=false`, `localePath` trap
-- **Admin UI is always English-only** — it is an internal SPA tool, not user-facing content, so it does NOT need i18n routing at all. With `@nuxtjs/i18n` `customRoutes: 'config'`, disable each admin page from locale routing via `i18n.pages['admin/xxx'] = false` (not a `{ vi, en }` mapping) — this prevents Nuxt from ever generating a locale-prefixed `/admin/**` variant, so there is only one canonical admin URL. Admin UI copy is hardcoded in English directly, never duplicated via locale ternaries (`isVI ? '...' : '...'`) — that pattern is presentation clutter with no real audience (admin has no locale switcher, and the project's default/public locale is irrelevant here). Domain-specific terms may stay in their original language when no English equivalent is precise — see the project's own domain-terminology exception if it has one.
+- **Admin UI is always English-only** — an internal SPA tool with no locale switcher. With `@nuxtjs/i18n` `customRoutes: 'config'`, disable each admin page via `i18n.pages['admin/xxx'] = false` (never `{ vi, en }`) so no locale-prefixed `/admin/**` URL is generated. Write admin copy directly in English — never locale ternaries (`isVI ? '...' : '...'`); domain terms with no precise English equivalent may stay in their original language per project convention.
 - ⚠️ **Once a route has `i18n.pages[x] = false`, link to it with a plain string `to="/..."`, never `localePath()`.** `localePath()` silently returns `undefined` for a route that's been removed from i18n's route map — no error, no console warning — and `<NuxtLink :to="undefined">` renders an `<a>` with no `href` at all, so the link looks correct in code review but never navigates on click. This bites hardest when porting a component between sibling projects: one project may keep a given page (e.g. a `/me` profile page) under normal i18n routing while another disables it — copying the first project's `localePath('/me')` call into the second breaks silently. Always check that project's own `i18n.pages` entry before reusing a `localePath()`/`switchLocalePath()` call from elsewhere.
 - **The admin layout is fully isolated from public UI**: `layouts/admin.vue` has its own chrome — navigation lives in its own `AdminSidebar.vue` — and never imports public chrome components (`AppTopNav`/`AppFooter`/`Breadcrumb`/…) unless there is a clear, recorded benefit. Admin and public UI evolve at different paces; sharing nav/UI couples them so a client change breaks admin and vice versa
 - **Each admin feature area is its own route/page under `/admin/**`** (its own router view) — admin views are feature-dense, so give each area a real URL instead of cramming several areas into one page behind tab state; this keeps each view single-responsibility and code-splits naturally

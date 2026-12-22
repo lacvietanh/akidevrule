@@ -22,8 +22,14 @@ Not every decision deserves the same depth. Before applying any module, size the
 
 This METHOD is consumed three ways:
 
-- **Passive (this file, via akirule):** the router loads it whenever a task evaluates, decides or critiques rather than only executes. Apply the lenses inline, briefly, inside the current answer. Ask at most ONE clarifying question. Never turn a routine task into an interrogation session.
-- **Triggered self-run:** fired by `agent.A3`'s deep-think triggers, or by owner-authorized self-run (`skills/akithink/SKILL.md` § Self-run mode). Non-interactive — run Modules 1–3 and 5 (add 4 when there is business context), depth scaled to difficulty. Ends in decide-and-report or escalate per `agent.A3`'s outcomes, never in a question left hanging.
+- **Passive (this file, via akirule and code routes):** the router loads it whenever a task evaluates, decides or critiques, and code routes load it alongside `coding` and `pattern`. On routine two-way-door code edits (`A1`), run one quiet Module 3 check against the chosen approach and stay silent unless it changes the edit or surfaces a material EC/SFX — never stall trivial edits or turn them into an interrogation session; ask at most ONE clarifying question when genuine ambiguity remains. Reserve multi-round self-run and full traces for `agent.A3` triggers and owner depth requests.
+- **Triggered self-run:** fired by `agent.A3`'s deep-think triggers, or by owner-authorized self-run (`skills/akithink/SKILL.md` § Self-run mode). Non-interactive — run Modules 1–5 (Module 4's Value, Cost and Validation only with business context), depth scaled by A1.
+  - **Rounds & convergence (highest matching tier by default):** one round = propose → attack with Module 3 → revise; stop as soon as a round changes nothing once the tier floor is met — **2** for two-way-door (easy to undo) inside one flow · **4–6** for questions to the owner, diagnosis, proposal, plan, or shared behavior · **6–8** for one-way-door (hard to undo), conflicting rules, a fix that failed twice, or rule/prompt/skill text other sessions load.
+  - **Round focus, no repeats, no filler:** rounds 1–2 attack the draft and edge cases; rounds 3–4 probe the frame (goal chain, assumptions, rejected options, EC/SFX); rounds 5+ probe outside the author (recorded occurrences, bent rules, other readers: harness, weaker model, stack, translation). An owner-set count of unlabeled rounds (`m–n` or `k`) follows the same rotation — never replay an earlier round or invent filler objections; if every distinct surface yields 0 changes before `k`, record saturation (naming surfaces probed) and stop.
+  - **List discipline:** several proposals, findings, problems or open items run item by item under their own number, each sized by A1, never one blended pass.
+  - **Fresh facts:** every fact a round rests on is read this session (file, log, command output), never recalled from memory or a summary (`agent.B2`).
+  - **Trace scoping (aligned with `agent.A3`):** print the compact trace on every `Q` escalation, one-way-door call, major design/architecture proposal or plan, and explicit owner depth/round-count order — carrying: rounds run, on one line naming each round's surface and its change count; 1 line per material edge case and side effect examined (Module 5) with its verdict; for a proposal, what it adds (code, guard, branch, step, scheduled run) and how each grows (Module 4 Decision test) against what the natural flow already gives (Module 2 Flow) and any routed domain rule (`akirule`) it bends (state none only after reading them); and what the attack changed or the strongest attack survived. No trace, no run: "thought it through" is a claim (`agent.B2`). Routine two-way-door `T` calls emit only the 1-line `Decided:` block and routine `N` holds only their weight and close condition, unless a material EC/SFX surfaced or the owner asked for the trace.
+  - **Outcome:** ends in decide-and-report or escalate per `agent.A3`'s outcomes, never a question left hanging.
 - **Active (`/akithink` skill):** the user explicitly opens a full structured thinking session. That skill runs a 5-phase interactive protocol and uses this METHOD as its toolbox at maximum depth.
 
 Content-wise the triggered and active modes are supersets of the passive one; mechanically, only `/akithink`'s default invocation runs the interactive protocol — its self-run mode collapses to the triggered mode above.
@@ -58,6 +64,8 @@ Every claimed constraint must face the question: **"is this a real constraint, o
 - What problem is definitely real?
 - What is observed fact, and what is interpretation?
 - Is this a root problem, or only a visible symptom?
+- Did it happen before? Read every recorded occurrence, never only the latest.
+- Is its lesson already written — a rule, guide, doc or standing prompt? Written yet not followed is a delivery or compliance fault that more text does not fix; unwritten, the fix names the artifact that will carry it.
 
 **Assumptions**
 - What assumptions are being treated as fixed?
@@ -75,16 +83,16 @@ Every claimed constraint must face the question: **"is this a real constraint, o
 This module is not optional and does not depend on business context. Even a personal-tool or research decision gets this pass. Run all five lenses:
 
 1. **Steelman the opposing option.** State the strongest possible case for the option currently being rejected — not a weak strawman.
-2. **Attack the favored option.** State at least one concrete way the currently-favored option could be wrong, and how you would know.
+2. **Attack the favored option.** State at least one concrete way the currently-favored option could be wrong, and how you would know. Then test it for sufficiency: does it close the root, and what does it leave open?
 3. **Inversion.** "If we wanted to guarantee this fails, what would we do?" — then check whether any of those failure modes are already present.
 4. **Pre-mortem.** "Six months from now, this decision turned out to be wrong — why?" Write the plausible failure story, not a vague hedge.
 5. **Second-order effects.** What does this change ripple into — other teams, other flows, future maintainers, incentives — beyond the immediate first-order result?
 
 **Anti-sycophancy rule:** no "great idea!"-style agreement without critique. Every option on the table, including the user's preferred one and the agent's own recommendation, gets at least one honest attack before being accepted.
 
-### B4. Techbiz lens (conditional)
+### B4. Options & techbiz lens
 
-Apply this module only when the problem has business/product context — value delivered to users/customers, cost/effort tradeoffs, or market-facing decisions. **Personal tools, art projects, and pure research skip this module explicitly** (say so rather than silently forcing a business frame onto a non-business problem).
+**Simplification, Alternatives, Elimination, the Decision test and Red flags run on every decision. Value, Cost and Validation run only with business/product context** — value delivered to users/customers, cost/effort tradeoffs, or market-facing decisions; personal tools, art projects and pure research skip those three explicitly (say so rather than silently forcing a business frame onto a non-business problem).
 
 **Value**
 - What creates actual value here?
@@ -106,8 +114,19 @@ Apply this module only when the problem has business/product context — value d
 - Which option is simplest?
 - Which option is easiest to validate and reverse?
 
-**Validation**
-- What is the fastest credible way to test whether this idea is right?
+**Elimination** Before weighing options, choosing, or asking, strike every option that fails one test and name the test; a struck option is never put on the table:
+
+- *Domain and scope* — outside the problem's domain, or inside what another owner, repo or rule already holds.
+- *Abstraction level* — general against specific: one project's detail in a shared store, a general rule sought in a project's store; what spans both is split in two.
+- *Category and hard boundary* — a contradictory premise, public against private, the wrong lifecycle stage, the wrong accountable party, the `coding.C4` security/legal floor, or a hard constraint the owner explicitly pinned for this run: a category error, never a tradeoff.
+- *Dominated* — worse than or equal to another option on every axis that matters.
+- *False dichotomy* — the options sit on orthogonal axes, or one job is really two: split the work and keep both.
+- *False-elimination guard* — never silently strike a genuine tradeoff (stronger on one real axis, weaker on another) or an option whose only conflict is a revisable prior convention or documented design (`agent.B3`) by relabeling it a category error; keep it visible in the surviving set, or escalate per `agent.B3` when revising the prior design is the strongest path.
+
+**Surviving set.** One option left is no choice: decide, then act or report, never ask (`agent.A3` Self-sufficiency). None left: the goal or a constraint was misread (Modules 1–2). Weigh or escalate only when two or more survive and none dominates another.
+
+**Validation** (`biz.B3`)
+- What is the fastest credible way to test whether this idea is right (or is building the smallest reversible version cheaper than a pre-test)?
 - What result would prove this direction is worth expanding?
 - What result would tell us to stop?
 
@@ -116,7 +135,7 @@ Apply this module only when the problem has business/product context — value d
 - Can the real goal be stated in 1 sentence?
 - Does the solution solve the root problem, not just the symptom?
 - Does it make the desired flow more natural?
-- Can one layer, dependency, guard, check, or abstraction be removed?
+- Can one layer, dependency, abstraction, guard, check, step or scheduled run be removed? For each one kept: how does what it consumes (execution time, compute, upkeep, reader attention) grow as the pages, files, routes or callers it covers and its runs (per edit, build, deploy, day) multiply? One that grows with an unbounded count moves onto a step that already runs (the edit, the build) or runs at diff scope, else is dropped; a defensive one is sized by `METHOD-proportionality.md`.
 - Is the first version smaller than the imagined final version?
 - Is there evidence for the complexity being added?
 - Is the next step easy to validate and reverse?
@@ -138,7 +157,7 @@ These may be correct, but they are not proof. Each one requires evidence, not ta
 
 ### B5. MVP focus, side-effects & edge-cases weighed by severity
 
-An evaluation discipline, not a survival rule, and it is **not gated by business context** (unlike Module 4). It guards against two opposite failure modes at once: rat-holing on trivial edges while the main solution goes unbuilt, and hiding a serious risk behind "MVP first".
+An evaluation discipline, not a survival rule, and it is **not gated by business context** (unlike Module 4's Value, Cost and Validation). It guards against two opposite failure modes at once: rat-holing on trivial edges while the main solution goes unbuilt, and hiding a serious risk behind "MVP first".
 
 This module decides **when** something is promoted; it does not decide how much defense it then earns. Once an SFX/EC is promoted and the answer is a guard, a limit, or an accepted risk, hand the sizing to `METHOD-proportionality.md` — reach, capability, motive, blast radius — rather than settling severity by impression here.
 

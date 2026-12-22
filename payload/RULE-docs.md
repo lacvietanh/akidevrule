@@ -1,6 +1,6 @@
 # Core Docs Rules
 
-<!-- Address map: docs.A1-6 · docs.B1-3 · docs.C1-4 -->
+<!-- Address map: docs.A1-7 · docs.B1-3 · docs.C1-4 -->
 
 ## Goals
 Docs should be readable for both humans and LLMs.
@@ -72,15 +72,24 @@ Three claim classes, three authorities, never interchangeable: a **biz** claim i
 - **A fact earns its row when a second consumer needs to cite it** — a rule, another doc, an audit (`content.C2`'s fact-check reads here before the product's repo or live page). A one-off finding stays in the research doc that produced it.
 - **The filename declares the class**: `fact-<subject>.md`. The rest of `ref/` stays commands and setup, verified by running.
 
+### A7. Addresses — cite units, never line numbers
+- **Cite headings or symbols:** durable references to repo units cite `path § Heading` (docs) or `path › symbol` (code module, type, or function), never line numbers (`file:123`, `#L123`). This ban exempts ephemeral chat findings, raw logs, git diffs, and immutable event records (`CHANGELOG.md`, `docs/research/`, `docs/plan/done/`).
+- **Link out, search inbound:** write a cross-reference only where flow splits or depends on another unit; discover callers and referrers by search at edit time (`coding.B2`), never via hand-maintained back-link lists (exception: `docs/ref/fact-*.md` two-way origin trails, `A6`).
+- **One-line contract header:** open each referenced section with its scope or contract so reading the whole unit (`agent.A2`) suffices for non-rule files; split a unit truncated by a default whole-unit read.
+- **Cited headings are identifiers:** keep them stable, assign short fixed codes (`§ R3`, `### A7.`) to multi-cited units, and rename or remove only with the reference sweep (`coding.B2`).
+
 ## B. Lifecycle & Sync
 
 ### B1. Plan lifecycle & Filename Rules
 - Active plans live in `docs/plan/` (or `plan/`)
 - Completed plans move to `docs/plan/done/`
 - Use `done`, not `archived`, for completed plans
-- A plan item closed without being done is `- [-]` with its reason on the line; a plan whose boxes are all ticked is in `done/`, and a plan in `done/` holds no `- [ ]` — checked by `plan_lint.py` (release.B7 step 5)
-- **Filenames**: see A2 for the repo-wide no-leading-date rule and the optional compact date suffix. Plan docs additionally use version-increment naming when execution can't wait for the plan (e.g. `v2-feature-name.md` or `v1.1-update.md`).
-- **Prioritize Creating Plans (`docs/plan/`)**: Always prioritize creating a plan document in `docs/plan/` (or `plan/`) for any code/architectural changes.
+- A plan item closed without being done is `- [-]` with its reason on the line; a plan whose boxes are all closed (`[x]` or `[-]`) is in `done/`, and a plan in `done/` holds no `- [ ]` — checked by `plan_lint.py` (release.B7 step 5)
+- **One item, one box, in one plan.** Another plan that needs the item links to it, never copies the box (`pattern.A1`): a copied box gets ticked in one plan and stays open in the other.
+- **A box is work that can be done now.** A measurement that waits on time or traffic ("after 14 days compare the rate") is a reopen trigger written beside the decision, never a box and never a plan's closing condition.
+- **A decided design ships whole with its plan — no fake closure by silent deferral.** Never silently cut or offload committed scope of an active plan into a successor plan just to close the current plan falsely (if scope genuinely shrinks, agree on the cut and mark dropped boxes `- [-]` with reason). Deliberate multi-phase plans (`v2-*`, Phase A / Phase B, expand → contract migrations per `release.B5`, or probe-gated follow-up phases) ARE permitted when each phase is designed up front with an independent shippable value boundary and explicit closing criteria — never a half-working slice of one indivisible design.
+- **Filenames**: see A2 for the repo-wide no-leading-date rule and optional compact date suffix. Multi-phase plans that meet the independent-boundary rule above use version-increment naming (e.g. `v2-feature-name.md` or `v1.1-update.md`).
+- **When to create a plan (`docs/plan/`)**: create a plan doc only for multi-step, cross-session, or architectural/one-way-door work (`think.A1`, `docs.C1` threshold) — or when explicitly ordered by the owner (`agent.B6`). Never create a plan doc for routine single-session or two-way-door code changes.
 
 ### B2. Research doc structure (`docs/research/`)
 
@@ -110,7 +119,7 @@ Required fields, in order:
 ### B3. Documentation behavior
 - Docs are dense by default (domain application of `agent.A4`): conclusion first, then structure (tables/bullets), prose last, deletion test per sentence — narrative filler and restatement make a doc worse for both humans and LLMs. Length follows content: never pad to look thorough, never cut load-bearing detail to look short.
 - Keep docs synchronized with code. Code does not auto-generate docs unless complex/requested; when editing code derived from `feat|arch` docs, proactively sync the doc or comment the reference path.
-- Comments should not restate what a doc already explains in detail — when the rationale/behavior is complex, or a doc already covers it precisely, comment a reference to that doc (its specific section/heading, not just the whole file, when only part of it applies) instead of duplicating the explanation inline. Keeps the doc as the single source of truth and stops the comment from silently drifting out of sync with it.
+- Comments should not restate what a doc already explains in detail — when the rationale/behavior is complex, or a doc already covers it precisely, comment a unit reference (`path § Heading`, `A7` — never a line number) instead of duplicating the explanation inline. Keeps the doc as the single source of truth and stops the comment from silently drifting out of sync with it.
 - Prefer one clear canonical doc over multiple overlapping docs
 - Use Markdown
 - Prefer Mermaid when the subject is complex enough that plain text is harder to follow — flows, architecture, state transitions, or pipelines

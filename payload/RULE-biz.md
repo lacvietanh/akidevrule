@@ -26,8 +26,8 @@ Anchor price to the outcome the primary audience gets (time saved, revenue enabl
 ### B2. Few tiers, obvious differences
 Offer the smallest tier count that covers real usage patterns (often one, rarely more than three). Each tier's difference must be explainable in one line without a comparison table. A tier that exists "to make the middle one look good" is acceptable decoy design; a tier nobody can explain is not.
 
-### B3. Validate before building
-Before any monetized capability is built, define the smallest credible market test (waitlist, pre-order, manual concierge version, one landing page) and the observable result that would justify or kill the build — run it through `METHOD-deep-think.md` Module 4's validation questions. Building first and hoping is the failure mode this rule exists to stop.
+### B3. Build from real need; pre-test only when observable and cheaper than building
+Every capability starts from a grounded need — a first-party need, an explicit product bet recorded in `docs/biz/`, or observed user demand — never speculative "build and hope". Require a pre-build market test (waitlist, pre-order, manual concierge, or landing page) only when an active falsifiable channel can actually observe demand **and** pre-testing is cheaper than building and reversing (`think.A1`). When building directly, keep full adversarial critique (`think.B3`, `think.B4`) on scope, cost, and smaller alternatives — a grounded need justifies solving the problem, never skipping scrutiny.
 
 ### B4. Revenue path stated from day one
 `docs/biz/` states how the product ever produces value back — even when the honest answer is "none: personal tool / portfolio / ecosystem support". An explicit "none" is a valid, stable answer; an implicit one silently distorts later decisions toward unjustified scope.

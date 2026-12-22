@@ -1,8 +1,8 @@
-# UI Pattern — Frontend Enforcement (Nuxt / Vue / Tailwind)
+# UI Pattern — Frontend & Web Enforcement (Native Web / Nuxt / Vue / Tailwind)
 
-<!-- Address map: ui.A1-4 · ui.B1-6 · ui.C1-5 -->
+<!-- Address map: ui.A1-5 · ui.B1-6 · ui.C1-5 · ui.D1-4 -->
 
-**Tier: Contextual.** Load on any UI authoring/refactor signal, or on an audit signal (see the Audit section). This file is the **UI-specific enforcement** of the universal laws in `RULE-pattern-core.md` — it does not redefine them. Nuxt/Cloudflare stack mechanics (rendering, i18n, layout chrome, deploy) live in `RULE-stack-akiNuxtCf.md`; this file owns the design-system layer: tokens, class taxonomy, variant API, and UI audit.
+**Tier: Contextual, gated on UI files.** Routed by `akirule` on UI/web authoring, refactor, or audit signals, and mechanically gated on Claude Code by `aki-route-guard` on interactive UI (`.vue`, `.svelte`, `.tsx`, `.jsx`, `.html`, `.htm`, paired with `ux`) and stylesheet (`.css`, `.scss`, `ui` only) edits. This file is the **UI-specific enforcement** of `RULE-pattern-core.md` (not redefining universal laws); Nuxt/Cloudflare mechanics live in `RULE-stack-akiNuxtCf.md`. Owns the design-system layer (tokens, taxonomy, variants, UI audit) and visual/focus/layout done gate (`D`); interaction/keyboard/ARIA checks live in `ux.D`.
 
 ## Map to RULE-pattern-core (which universal law each rule enforces)
 
@@ -38,7 +38,7 @@ Every style belongs to exactly one tier — there is no fifth tier.
 
 Rules between tiers:
 - Tier 1 is the default first reach for any styling need that survives the subtraction pass.
-- **The second copy is the STOP; the third is only the extraction threshold.** Rule of Three (Law 2) counts ≥3 occurrences *repo-wide* — a count no editing session can observe, since one open file cannot see the other ninety. Waiting for a trigger nothing can fire is why a codebase reaches thousands of duplicates with an empty pattern layer. The observable trigger is the one in front of you (`pattern.A5`): the moment you are about to write a class string you already wrote once, stop and decide the shared shape. "Leave both inline" is a legitimate outcome — but it must be a decision, not a default. When the decision needs the real count, scan for it (`C1`); never estimate it.
+- **The second copy is the STOP; the third is the extraction threshold.** Rule of Three (Law 2) counts ≥3 occurrences *repo-wide*, which one open file cannot observe. The observable trigger is in front of you (`pattern.A5`): before writing a class string a second time, stop and decide the shared shape ("leave both inline" is valid only as a deliberate choice). When the decision needs the real count, scan for it (`C1`); never estimate.
 - Tier 3 in Vue is **always prop-driven** (a computed class-map). Loose CSS modifiers are only for markup Vue does not render — Markdown/CMS output, static email templates.
 - Tier 4 is the destination: once a pattern has variants, package it as a base component so callers never hand-assemble class strings.
 
@@ -46,14 +46,14 @@ Rules between tiers:
 
 **Inline `style=` is not a fifth tier — it is a single escape hatch for a value computed at runtime** (`:style="{ width: pct + '%' }"`). A static inline style is always a violation: no scan in `C1` sees it, it cannot carry a token, and it cannot be overridden without `!important`. Convert it; never add one.
 
-**A `<style>` block must earn its place, and "last resort" is a quantity claim.** No single file reveals whether the mandatory order holds — inversion is only visible in aggregate, so it must be measured in aggregate (`C1`): when the CSS inside SFC `<style>` blocks outweighs the project's shared stylesheet, the order above has been inverted in practice no matter how reasonable each file looks alone. Legitimate residents of a `<style>` block: keyframes, selectors the framework cannot express (`:has()`, `::-webkit-scrollbar`, print rules, complex sibling logic), third-party overrides, and styling for markup the project does not author (CMS/Markdown output). Everything else belongs to a token, a utility, or a component.
+**A `<style>` block must earn its place (quantity claim, measured in aggregate via `C1`).** When SFC `<style>` blocks outweigh the shared stylesheet, the mandatory order is inverted regardless of how reasonable each file looks alone. Legitimate `<style>` residents: `@keyframes`, selectors the framework cannot express (`:has()`, `::-webkit-scrollbar`, `@media print`, sibling combinators `+`/`~`), third-party overrides, and unauthored markup (CMS/Markdown). Everything else belongs to a token, utility, or component.
 
 ### A2. Design tokens = the single visual source (Law 1)
 
-- Every visual value — color, spacing, radius, shadow, font, breakpoint, z-index, easing, duration — exists **once**, in whichever mechanism the installed framework version actually uses: a `@theme` block for Tailwind v4 (CSS-first), `tailwind.config` for v3, plain CSS custom properties otherwise. Read the project's own setup before writing a token — a rule that names the wrong file teaches the reader that the rule is decorative. Never rewrite a hex / px / ms value anywhere else.
-- **The token layer is itself subject to SSoT: one theme source per project.** Several `@theme` blocks, or custom properties declared ad hoc across dozens of files, reintroduce exactly the drift tokens exist to prevent — a second definition wins by load order, which nothing in the source makes visible.
-- Name tokens by **role**, not by hue/value: `primary`, `surface`, `danger`, `on-surface` — never `bg-blue-500` sprinkled across code. Rebrand = edit one place, not hundreds.
-- Reuse the scientific scales required by `RULE-stack-akiNuxtCf.md`: z-index via the `--z-*` scale (`stack.B5`), radius via `radius-sm | md | lg | xl | pill`.
+- Every visual value (color, spacing, radius, shadow, font, breakpoint, z-index, easing, duration) exists **once** in the project's real theme source (`@theme` for Tailwind v4, `tailwind.config` for v3, plain CSS custom properties otherwise — read the setup first). Never rewrite hex / px / ms elsewhere.
+- **One theme source per project (token SSoT):** multiple `@theme` blocks or ad-hoc custom properties across files reintroduce load-order drift.
+- Name tokens by **role**, never hue/value (`primary`, `surface`, `danger`, `on-surface`, never `bg-blue-500`).
+- Reuse `RULE-stack-akiNuxtCf.md` scales: `--z-*` (`stack.B5`) and `radius-sm | md | lg | xl | pill`.
 
 ### A3. Arbitrary-value policy (Law 1 + Law 7)
 
@@ -64,10 +64,16 @@ Rules between tiers:
 Before adding **any** custom token — font-size, spacing, radius, shadow, whatever the framework already ships a scale for — check the framework's own default scale first. A custom token is only justified for the part of the range the framework genuinely does not cover.
 
 - **Order of preference:** framework default utility (`text-sm`, `text-base`, `rounded-lg`, …) > project token that extends the framework's scale for a gap it doesn't cover > one-off arbitrary value (§A3).
-- Never invent a parallel scale that duplicates what the framework already provides "for consistency" — that is the opposite of consistency; it is a second source of truth (Law 1 violation) and the exact drift this rule exists to prevent.
-- When cleaning up scattered ad-hoc values (see §C), snap each value to the **nearest existing step** (framework or already-established project token) by midpoint, not the raw value — a cluster of `0.78rem / 0.8rem / 0.82rem` is drift around one intended size, not three intended sizes. Do not mint a new token per raw value found in the wild; that fossilizes noise instead of correcting it.
-- Prefer **fewer, framework-aligned steps** over a deep bespoke scale. If a redesign of the scale is on the table, count how many genuine semantic roles exist (not how many raw values exist) — they are almost always far fewer than the raw-value count suggests.
-- This is a stack-wide UI hygiene issue, not a one-page fix: when the same drift pattern (e.g. a near-continuous spread of hardcoded font-sizes) shows up on more than one page/component, treat it as a systemic gap in the token set, not N independent one-off violations — fix the pattern once at the token layer, then sweep every call site.
+- Never invent a parallel scale duplicating the framework's — that creates a second source of truth (Law 1).
+- When cleaning ad-hoc values (§C), snap each by midpoint to the **nearest existing step** (framework or established project token; `0.78rem / 0.8rem / 0.82rem` is drift around one size, not three); never mint a token per raw value.
+- Prefer **fewer, framework-aligned steps**; when redesigning a scale, count genuine semantic roles rather than raw values.
+- Treat recurring drift across multiple pages/components (e.g. spread of hardcoded font-sizes) as a systemic token-layer gap: fix once at the token layer, then sweep every call site.
+
+### A5. Native web platform first & Baseline (`coding.A2`)
+
+- **Target W3C Baseline Widely Available** by default before writing custom JS widgets, polyfills, or extra UI dependencies; use Baseline Newly Available features only with lightweight progressive enhancement or an explicit project browser-support target.
+- **Precedence (`agent.B6`):** an existing repo wrapper convention (e.g. `B6`'s single popup wrapper) wins inside that repo; native HTML/CSS/browser APIs (top-layer dialogs, popovers, disclosures, container/state selectors, view transitions, cascade layers) are the default for **new** patterns where no repo wrapper exists.
+- **Optional external lookup (never bundled, never auto-run unpinned):** when auditing legacy web code or choosing a modern web API whose support or semantics are uncertain, offer — or run only when explicitly approved and `npx` is available (`coding.B3` rung 5) — progressive-disclosure lookup via `DISABLE_TELEMETRY=1 npx modern-web-guidance@<pinned-version> search "<query>"` / `retrieve "<id>"` / `legacy-scan <path>` (Apache-2.0, browser-vendor guides; `DISABLE_TELEMETRY=1` disables anonymous usage reporting). Never silently run unpinned `@latest` or dump full guide corpora into repo rules.
 
 ## B. Component structure
 
@@ -97,7 +103,7 @@ Never duplicate a markup + logic block across components "for speed." Use slots,
 
 The duty runs **both ways, and the lookup half comes first**: grep the project's shared stylesheet and token source for the concept before defining any named style, and record a new **global** pattern class or variant in the project's pattern library the moment it is created. An undocumented pattern does not exist — the next agent rewrites it and the duplication returns.
 
-Recording alone does not prevent this. A write-only duty produces a documented pattern that the next session never reads, then redefines locally in an SFC `<style>` block; the shared name now has two live definitions, and the one that wins depends on load order rather than on anything visible at either site. That is strictly worse than raw duplication, because the shared name promises a consistency it no longer delivers. One name, one definition, one file — checked by lookup, not by memory.
+A write-only record still fails when the next session redefines the name locally in an SFC `<style>` block — two live definitions resolve silently by load order, worse than raw duplication. One name, one definition, one file — verified by lookup, never memory.
 
 ### B5. Hover proximity — no dead gap on the pointer path (Law 8)
 
@@ -105,10 +111,12 @@ Invariant: a `:hover`-shown popup/menu/tooltip stays open while the pointer trav
 
 ### B6. Popups: one wrapper, tokens only (Law 1 + Law 8)
 
+*Applies where a repo standardizes on the popup library below (`agent.B6`); greenfield repos without one default to native platform primitives (`A5`). Unlayered `.swal2-container` overrides below apply strictly to library interop, never to app stylesheets.*
+
 - One framework-free wrapper per repo owns every popup: `confirm` (→ boolean), `alert`, `toast`, and `fire`, the themed raw escape hatch. The library is loaded by a dynamic `import()` inside the call, never statically. Every surface of the repo (web app, desktop frontend) shares that one file and one stylesheet block; a framework composable is a thin adaptor that injects i18n labels. Call sites never import the library.
 - The look is the library's `--swal2-*` variables mapped to project tokens (`A2`) once, on `.swal2-container`, in CSS outside any `@layer`: the library injects its own `:root` block after the project's CSS, so a `:root` mapping loses, and a rule inside `@layer` loses to the library's unlayered rules. Tokens live on `:root`/`html` because the container is appended to `body`, and every surface defines each token the block reads: an undefined `var()` makes its property invalid (a missing top-inset token drops the container to the bottom of the viewport). No per-popup class and no `!important`: the base selectors are `:where()`-wrapped (specificity 0), so one class wins. The exception is toast placement (`body.swal2-toast-shown .swal2-container.swal2-*`, not wrapped): offset a toast through `--swal2-container-padding`, never `top … !important`.
 - A Tailwind v4 utility passed through `customClass` sits in the native `@layer utilities` and loses to the library's unlayered CSS unless suffixed `!`; set a variable instead (`customClass.popup: '[--swal2-width:40rem]'`). Dark/light follows the tokens, never `theme: 'dark'`.
-- Modal defaults: `reverseButtons: true` and `focusCancel: true` (the safe button takes focus; ignored when there is no cancel button), `heightAuto: false`; the wrapper skips them when `toast` is set, since the library warns that `heightAuto` and `focusCancel` are incompatible with toasts. Esc and outside click keep the library defaults; button text comes from i18n through the adaptor, never a hardcoded `'OK'`/`'Cancel'` at a call site. The library shows one popup at a time: a toast fired over an open confirm replaces it and resolves the confirm as dismissed, so the caller reads "cancelled"; skip or defer a toast while a non-toast popup is visible.
+- Modal defaults: `reverseButtons: true`, `heightAuto: false`, and `focusCancel: true` by default (the safe button takes focus; ignored when there is no cancel button), mapped across all `ux.D3` branches — `showCancelButton: true`, `focusCancel: true`, `focusConfirm: false` for branch (1) safe/Cancel; `focusCancel: false`, `focusConfirm: true` with the default highlight (`D4`) for branch (2) enabled primary safe CTA; for branches (2)-disabled/(3)/(4), retain `focusCancel: true` where compatible or focus the declared control/heading via `didOpen`. Omit all modal defaults (`reverseButtons`, `heightAuto`, `showCancelButton`, `focusCancel`, `focusConfirm`) on toasts. Retain library `Esc` and outside-click defaults subject to `ux.D3`'s topmost-layer contract; button labels come from i18n via the adaptor, never hardcoded `'OK'`/`'Cancel'`. One popup at a time: skip or defer a toast while a non-toast popup is open so it never replaces and dismisses an active confirm.
 
 ---
 
@@ -118,7 +126,7 @@ Invariant: a `:hover`-shown popup/menu/tooltip stays open while the pointer trav
 
 ### C1. Inventory by scan (quantify before refactoring by feel)
 
-**Run the inversion check first — it decides whether anything else here is worth doing** (§A1, mandatory order). Compare the shared stylesheet against the CSS scattered through SFC `<style>` blocks; scattered outweighing shared means the tier order is inverted project-wide, which is a token/component-layer problem no amount of per-file tidying reaches:
+**Run the inversion check first — it decides whether anything else here is worth doing** (§A1): compare the shared stylesheet against SFC `<style>` blocks; scattered outweighing shared signals project-wide tier inversion (fix at the token/component layer, not per-file):
 ```bash
 find . -path ./node_modules -prune -o -name '*.css' -print | xargs cat | wc -l        # shared layer
 find . -path ./node_modules -prune -o -name '*.vue' -print | xargs awk '/<style/{f=1} f{n++} /<\/style>/{f=0} END{print n+0}' | awk '{s+=$1} END{print s+0}'   # scattered layer
@@ -141,7 +149,7 @@ grep -rnoE '#[0-9a-fA-F]{3,6}\b|rgb\([^)]+\)' --include="*.vue" --include="*.css
 ```
 Hand-written `px`/`ms` in `<style>`, and static inline `style=` — same treatment.
 
-**Two blind spots these commands have; state them in the report rather than letting a clean number imply a clean codebase.** Only literal `class="…"` is matched, so every `:class`/`v-bind:class` binding is invisible and the duplicate counts are floors, not totals. And the presence of a pattern layer must never be inferred from an `@apply` grep — a project may express Tier 2 as ordinary CSS rules (entirely valid, and the norm under Tailwind v4), so absence of `@apply` says nothing about whether Tier 2 exists.
+**Report two blind spots:** only literal `class="…"` matches (`:class`/`v-bind:class` are invisible, so counts are floors), and an `@apply` grep proves neither presence nor absence of Tier 2 (plain CSS rules are valid, and standard in Tailwind v4).
 
 ### C2. Classify severity
 
@@ -169,6 +177,24 @@ UI Pattern Audit — <project> — <date>
 4. Recommended extractions (token / pattern class / base component) with call-site counts
 5. Score against Definition of Done
 ```
+
+---
+
+## D. Done gate — visual & layout, before visual UI work is reported done
+
+Yes/no checks on rendered geometry, visual hierarchy, focus visibility, and motion. Applies when the edit changes template markup, layout classes, styles, or state affecting geometry, visibility, focus/default-CTA presentation, mnemonic styling, or motion — use `N/A — script-only` only when all of those remain unchanged. Interaction, keyboard, and ARIA checks live in `ux.D`. Settle each check by the narrowest evidence (`coding.B3`): class read where decisive (`min-w-0`, `truncate`, `flex-wrap`), render only where classes cannot prove it.
+
+### D1. Layout holds at both ends of the width range
+At the narrowest width the app allows and at the widest: no text or control overflows its parent; no text is squeezed into a one- or two-character column; a flex child holding text has `min-w-0`; long text truncates with a `title` or wraps, never clips silently; a button group wraps as a group; a transient state toggle (hover, active, loading, status text) never causes unintended layout shift (height or position jump) — reserve height changes for intentional expansions (accordions, expandable detail rows, inline validation errors).
+
+### D2. Primary text wins the space
+A row's name or title is never pushed or cut by its metadata. In compact single-column lists (sidebars, item/profile pickers, narrow mobile cards), keep at most one icon-sized mark beside the title and move detail to the detail view; in multi-column data, media, ops, or admin tables, place status badges, pills, counts, and actions in dedicated columns so they never steal width from the primary title column (which keeps a readable minimum width / `min-w-0`).
+
+### D3. Evidence in the report
+For visual/layout edits, the report's UI line names the widths, themes, and focus/motion checks (`D4`; plus `ux.D3` when interactive controls change), how (class read or render), and what still fails (`N/A — script-only` only when none of the `ui.D` applicability criteria changed). Fixes follow `A1`'s order: fewest classes, no arbitrary value (`A3`).
+
+### D4. Focus visibility, default-CTA highlight, mnemonic legibility & reduced motion
+Check only affected visual states (absent controls, default actions, mnemonics, or motion are individually `N/A`). In Light and Dark themes, keyboard focus shows an unclipped `:focus-visible` `outline` without changing `border-width` or control/neighbor bounding rectangles (`D1`); only the current `Enter` target carries a token-backed default highlight (`background-color`/`box-shadow`, `A2`); `.c-mnemonic` marks only the bound glyph using a muted `text-decoration-color` token via `text-decoration: underline dotted` + `text-underline-offset` or a space-reserved `1px dotted` bottom border toggled from transparent, legible in Light and Dark without layout shift; under `@media (prefers-reduced-motion: reduce)`, nonessential `transition` and `animation` are disabled or reduced.
 
 ## One-line reminder
 

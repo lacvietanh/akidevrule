@@ -8,7 +8,7 @@ It **sharpens** `RULE-coding.md` (which owns baseline DRY/YAGNI/SRP and the Resu
 
 ## Relationship to existing rules — read, do not duplicate
 
-- **`RULE-coding.md`** owns baseline DRY, YAGNI, "no abstraction for its own sake", one-responsibility functions, Result pattern, error handling, security. This file assumes all of it and adds the *when-and-how-to-abstract / how-to-decompose* layer.
+- **`RULE-coding.md`** owns baseline DRY, YAGNI, "no speculative abstraction", one-responsibility functions, Result pattern, error handling, security. This file assumes all of it and adds the *when-and-how-to-abstract / how-to-decompose* layer.
 - **`METHOD-audit-flow.md`** owns flow-integrity thinking. When you keep adding guards/checks around the same path, defer to it — this file only points there.
 - **`METHOD-deep-think.md`** owns first-principles and the mandatory critique pass. Run its critique mini-pass before introducing any new abstraction.
 - **`RULE-db-design.md`** owns bounded-context and normalization for data. Law 6 below is the same boundary principle generalized to code modules.
@@ -29,6 +29,7 @@ These are constraints on **structure and reuse**, not style. Reach for this file
 **A3 — Single Responsibility, the "and" test.** A unit (function, module, class, service) does one thing. If describing its job requires the word "and" — "parses input **and** writes to DB **and** formats output" — split it. The name should reveal the single responsibility.
 
 **A4 — Open for extension, closed for modification.** Add behavior through parameters, injected handlers/strategies, or new implementations of a stable interface — not by editing a working unit for one new case. A function that grows one more boolean flag per caller is the smell that this law is being broken.
+- *Replacement is not extension.* A path built to replace another removes it in the same change. A flag, mode or setting that keeps both alive until someone flips it is two flows for one job (A1), kept only where a named need runs both (a rollback window, `release.B5`; a market test, `biz.B3`), with the removal step written.
 
 **A5 — Composition over duplication.** Prefer combining small units — helper functions, modules, data-driven iteration — over copy-pasting a near-identical block "for speed." The **second** paste is a mandatory STOP: plan the shared shape before a third exists (Law 2).
 

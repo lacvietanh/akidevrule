@@ -1,6 +1,6 @@
 # Tauri v2 + Rust Stack Rule
 
-<!-- Address map: tauri.A1-2 · tauri.B1-8 -->
+<!-- Address map: tauri.A1-2 · tauri.B1-9 -->
 
 ## Scope — when this applies
 Every Aki desktop project built on Tauri v2 + Rust (backend commands) + any JS frontend framework. Generic lessons only — project-specific facts (titlebar height, bundle naming, etc.) stay in that project's own `CLAUDE.md`.
@@ -67,3 +67,10 @@ Symptom first: an app cross-built for Windows on macOS/Linux (`cargo xwin check`
 - **npm global bins are shims, not symlinks:** `%APPDATA%\npm\<bin>` (sh script), `<bin>.cmd`, `<bin>.ps1`, the package at `%APPDATA%\npm\node_modules\<pkg>` (a junction under `npm link`). Find the package through that `node_modules` entry and check its `package.json` `name`; walking up from the shim to "the nearest `package.json`" can land in the user's home folder.
 - **Only four extensions start:** `std::process::Command` runs `.com`, `.exe`, `.bat`, `.cmd`; resolving a bare name through every `PATHEXT` entry can pick a `.ps1` or `.js` → os error 193. Filter `PATHEXT` to those four, keeping its order.
 - **A test owns the processes it signals:** one that needs a live pid spawns a sleeper child (`ping -n 120 127.0.0.1` on Windows, `sleep 120` on unix) and kills it on drop (`test.B3`), never its own pid.
+
+### B9. macOS DMG layout, background plate & `CI=false`
+
+Three recurring traps when building or post-processing a Tauri macOS `.dmg` (especially on newer macOS such as 26.6 or when injecting extra files after `tauri build`):
+- **Write `Iloc` directly into `.DS_Store` for icon positions; never rely on Finder AppleScript:** On macOS 26.6, driving Finder via AppleScript (`set position of item …`) intermittently fails to persist coordinates (saving nothing, or saving auto-arranged positions outside window bounds) and fails in headless CI. For deterministic icon layout — especially after injecting extra files into the DMG — write binary `Iloc` records directly into the mounted read-write volume's `.DS_Store` (inside window bounds), flush and detach cleanly (`hdiutil detach`), then convert to the final compressed image.
+- **Light background plate sized for the exact final icon count:** Over a custom DMG background image, Finder ignores system Dark Mode label inversion and always renders icon labels in unrecolorable black text. Draw a light-colored plate behind every icon slot covering both icon and label text (keeping labels legible in both macOS Light and Dark Mode), and author the background artwork for the **exact total icon count** (including post-build injected files such as helper `.command` scripts or README guides) — never place extra icons onto a 2-icon background where they collide with arrows or captions.
+- **`CI=false` (never empty `CI=`) when Tauri must run Finder; `CI=true` when skipping it:** Tauri's bundler skips its built-in Finder step (which creates initial window geometry/background link during `tauri build`) only when `CI=true`. When overriding an inherited `CI=true` so Tauri runs its initial Finder setup, set `CI=false` explicitly (or unset `CI`) — an empty `CI=` makes Tauri CLI abort with `a value is required for '--ci'`. Conversely, when a post-build script writes the complete `.DS_Store` layout (window/background + `Iloc`) directly, `CI=true` safely skips Tauri's flaky Finder AppleScript altogether.

@@ -49,6 +49,7 @@ Use this skill when any trigger appears:
 - What is the exact end point?
 - What are the major transitions in between?
 - Who or what owns each transition?
+- Which behaviors does the path serve today, each user-visible act with its timing, steps and defaults? Listed before a refactor's first edit: `coding.B2`'s After check runs against that list.
 
 ### B2. Trace the real path
 - What actually happens step by step?
@@ -67,6 +68,7 @@ Use this skill when any trigger appears:
 - Which checks are repeated because the system cannot trust its own state?
 - Which fallbacks exist because the happy path is not truly reliable?
 - Which manual steps exist because the system flow is incomplete?
+- Which guard for a rare case taxes every normal run — a wait, an extra step, a changed default — instead of firing only on a positive signal of that case?
 
 ### B5. Diagnose root shape problems
 - Is the sequence wrong?
@@ -105,6 +107,7 @@ Before recommending fixes, check:
 - Does it reduce repeated guards, checks, or manual coordination?
 - Does it make state, ownership, or timing clearer?
 - Does it remove downstream complexity instead of relocating it?
+- Does a guard for a rare case leave the everyday path as it was, firing only when that case is detected (`coding.B2`)?
 - Is the new path easier to explain end-to-end?
 - Can the redesign be validated with a small test or slice?
 
