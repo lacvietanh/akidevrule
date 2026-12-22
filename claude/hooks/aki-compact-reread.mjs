@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 
 const NOTICE =
-  "[akidevrule] Context was just compacted: rule files read before this point are no longer in context, and the route gate counts reads only after the compaction. Before the next edit, re-read the routed rule files it needs and emit a [RULES] line for the set now in context; before closing a multi-step task, re-read the originating request verbatim (agent.B7).";
+  "[akidevrule] Context was just compacted: rule files read before this point are no longer in context, and the route gate counts reads only after the compaction. Before the next act, re-read the routed rule files it needs and the owner's messages from their record (session or plan file, council anchor, else the transcript), and emit a [RULES] line for the set now in context (agent.B7).";
 
 try {
   const input = JSON.parse(readFileSync(0, "utf8"));

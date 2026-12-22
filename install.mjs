@@ -9,6 +9,7 @@ import {
   mkdirSync,
   copyFileSync,
   rmSync,
+  rmdirSync,
   renameSync,
   realpathSync,
 } from "node:fs";
@@ -43,9 +44,13 @@ const PRIMARY_CLAUDE_DIR = join(HOME, ".claude");
 const GEMINI_DIR = join(HOME, ".gemini");
 const GEMINI_RULES_DIR = join(GEMINI_DIR, "config", "rules");
 const GEMINI_SKILLS_DIR = join(GEMINI_DIR, "config", "skills");
+const GEMINI_AGENTS_DIR = join(GEMINI_DIR, "config", "agents");
+const GEMINI_HOOKS_DIR = join(GEMINI_DIR, "config", "hooks");
+const GEMINI_HOOKS_JSON = join(GEMINI_DIR, "config", "hooks.json");
 
 const CODEX_SKILLS_DIR = join(HOME, ".agents", "skills");
-const CODEX_HOME = process.env.CODEX_HOME ? expandTilde(process.env.CODEX_HOME.trim()) : join(HOME, ".codex");
+const CODEX_HOME = process.env.CODEX_HOME?.trim() ? expandTilde(process.env.CODEX_HOME.trim()) : join(HOME, ".codex");
+const OPENCODE_DIR = join(process.env.XDG_CONFIG_HOME?.trim() ? expandTilde(process.env.XDG_CONFIG_HOME.trim()) : join(HOME, ".config"), "opencode");
 const KIRO_SKILLS_DIR = join(HOME, ".kiro", "skills");
 const GROK_SKILLS_DIR = join(HOME, ".grok", "skills");
 const WORKBUDDY_SKILLS_DIR = join(HOME, ".workbuddy-ai", "skills");
@@ -204,19 +209,27 @@ const blueBold = (t) => c("1;34", t);
 // Backup / prune
 // ---------------------------------------------------------------------------
 
-// A backup is rollback material for this run only: removed once the run succeeds, kept when it fails. keepBackup() exempts one that holds content the install discarded.
+// Run-only backups drop on success and stay on failure; { keep: true } marks user-content backups that survive dropRunBackups() and pruneBackups().
 const runBackups = new Set();
+const KEPT_SUFFIX = "-kept";
 
-function backup(path) {
-  if (!existsSync(path)) return;
-  const dest = join(dirname(path), `${basename(path)}.akidevrule-backup-${STAMP}`);
-  if (isDir(path)) copyTree(path, dest);
-  else copyFileSync(path, dest);
-  runBackups.add(dest);
+function uniqueBackupPath(path, keep = false) {
+  const tag = keep ? `${STAMP}${KEPT_SUFFIX}` : STAMP;
+  const base = join(dirname(path), `${basename(path)}.akidevrule-backup-${tag}`);
+  if (!existsSync(base)) return base;
+  for (let i = 1; ; i++) {
+    const candidate = `${base}-${i}`;
+    if (!existsSync(candidate)) return candidate;
+  }
 }
 
-function keepBackup(path) {
-  runBackups.delete(join(dirname(path), `${basename(path)}.akidevrule-backup-${STAMP}`));
+function backup(path, { keep = false } = {}) {
+  if (!existsSync(path)) return null;
+  const dest = uniqueBackupPath(path, keep);
+  if (isDir(path)) copyTree(path, dest);
+  else copyFileSync(path, dest);
+  if (!keep) runBackups.add(dest);
+  return dest;
 }
 
 function dropRunBackups() {
@@ -228,8 +241,9 @@ function pruneBackups(base, keep = 1) {
   const parent = dirname(base);
   const prefix = `${basename(base)}.akidevrule-backup-`;
   const candidates = listDir(parent)
-    .filter((n) => n.startsWith(prefix))
+    .filter((n) => n.startsWith(prefix) && !n.includes(KEPT_SUFFIX))
     .map((n) => join(parent, n))
+    .filter((p) => !runBackups.has(p))
     .sort((a, b) => statSync(a).mtimeMs - statSync(b).mtimeMs);
   for (const old of candidates.slice(0, -keep)) {
     console.log(`  🗑️  Removing old backup: ${basename(old)}`);
@@ -347,8 +361,8 @@ function gitBranch(repo) {
 const ROUTER_SRC = join(SKILLS_SRC, "akirule", "SKILL.md");
 
 function routerRoutes() {
-  const table = readFileSync(ROUTER_SRC, "utf-8").matchAll(/^\| `((?:RULE|METHOD)-[^`]+\.md)` · `[\w-]+` \| ([^|]+) \| ([^|]+) \|/gm);
-  return new Map([...table].map(([, file, clause, signals]) => [file, { clause: clause.trim(), signals: signals.trim() }]));
+  const table = readFileSync(ROUTER_SRC, "utf-8").matchAll(/^\| `((?:RULE|METHOD)-[^`]+\.md)` · `([\w-]+)` \| ([^|]+) \| ([^|]+) \|/gm);
+  return new Map([...table].map(([, file, topic, clause, signals]) => [file, { topic, clause: clause.trim(), signals: signals.trim() }]));
 }
 
 const AG_RULE_MAP = [
@@ -382,33 +396,177 @@ function agDestName(ruleFile) {
 
 function agRuleDescription(ruleFile, routes) {
   if (!routes.has(ruleFile)) throw new Error(`akirule has no route for ${ruleFile}`);
-  const { clause, signals } = routes.get(ruleFile);
+  const { topic, clause, signals } = routes.get(ruleFile);
   // agy denies view_file on ~/.gemini/config/rules/ (hardcoded protection boundary, measured 2026-09-26), so the description names the readable copy.
-  return `Load when the task ${clause}. Signals (evidence of the domain, never a literal gate): ${signals}. view_file ~/.aki/akidevrule/${ruleFile} (this rules directory itself is not readable).`;
+  return `Topic: ${topic}. Load when the task ${clause}. Signals (evidence of the domain, never a literal gate): ${signals}. view_file / read_file ~/.aki/akidevrule/${ruleFile} (this rules directory itself is not readable).`;
 }
 
-// Every rule file is rendered before any installed one is removed, so a bad map or router aborts with AG untouched.
-function installAgRules() {
+const AG_RULE_BYTE_CAP = 24000;
+
+// The one marker every generated Antigravity file carries; a file without it is the user's own.
+const GENERATED_PREFIX = "<!-- Generated by akidevrule from ";
+const generatedLine = (source) => `${GENERATED_PREFIX}${source}. Do not edit here. -->`;
+
+// Pure render & validation run in preflight before Step 1 mutates disk: always_on and glob rules throw above 24,000 B; model_decision rules warn non-fatally.
+function prepareAgRules() {
   const routes = routerRoutes();
   const mapped = new Set(AG_RULE_MAP.map(([f]) => f));
   const unmapped = listDir(join(REPO_ROOT, "payload")).filter((n) => /^(RULE|METHOD)-.*\.md$/.test(n) && !mapped.has(n));
   if (unmapped.length) throw new Error(`AG_RULE_MAP has no entry for: ${unmapped.join(", ")}`);
 
+  const oversized = [];
   const rendered = AG_RULE_MAP.map(([ruleFile, trigger, globs]) => {
     const lines = ["---", `trigger: ${trigger}`];
     if (globs.length) lines.push(`globs: ${JSON.stringify(globs.join(", "))}`);
     if (trigger !== "always_on") lines.push(`description: ${JSON.stringify(agRuleDescription(ruleFile, routes))}`);
-    lines.push("---", "", `<!-- Generated by akidevrule from payload/${ruleFile}. Do not edit here. -->`, "");
-    lines.push(readFileSync(join(REPO_ROOT, "payload", ruleFile), "utf-8"));
-    return [join(GEMINI_RULES_DIR, agDestName(ruleFile)), lines.join("\n")];
+    lines.push("---", "", generatedLine(`payload/${ruleFile}`), "");
+    const srcPath = join(REPO_ROOT, "payload", ruleFile);
+    if (!isFile(srcPath)) throw new Error(`AG_RULE_MAP points to missing payload file: ${ruleFile}`);
+    // model_decision rules are pointer-only: agy delivers only description and the model reads the canonical copy under ~/.aki/akidevrule/ (docs/plan/done/agy-rule-loader-epistemic-floor.md Phase B).
+    lines.push(trigger === "model_decision" ? `Read \`~/.aki/akidevrule/${ruleFile}\` in full before acting on this domain.\n` : readFileSync(srcPath, "utf-8"));
+    const content = lines.join("\n");
+    const bytes = Buffer.byteLength(content, "utf8");
+    if ((trigger === "always_on" || trigger === "glob") && bytes > AG_RULE_BYTE_CAP) {
+      throw new Error(`AG ${trigger} rule ${ruleFile} is ${bytes} bytes (exceeds ${AG_RULE_BYTE_CAP}-byte hard cap)`);
+    }
+    if (trigger === "model_decision" && bytes > AG_RULE_BYTE_CAP) {
+      oversized.push({ file: ruleFile, trigger, bytes });
+    }
+    return [join(GEMINI_RULES_DIR, agDestName(ruleFile)), content];
   });
 
+  return { rendered, oversized };
+}
+
+function installAgRules(plan = prepareAgRules()) {
   mkdirSync(GEMINI_RULES_DIR, { recursive: true });
   for (const name of listDir(GEMINI_RULES_DIR)) {
     if (name.startsWith("akirule-") && name.endsWith(".md")) rmrf(join(GEMINI_RULES_DIR, name));
   }
-  for (const [dest, content] of rendered) writeTextLf(dest, content);
-  return rendered.length;
+  for (const [dest, content] of plan.rendered) writeTextLf(dest, content);
+  return plan.rendered.length;
+}
+
+// The only place agy tool names are written. Each is proven by an agy subagent run; Edit, Write and Bash have no proven name, and a wrong one can hang an agy subagent.
+const AG_TOOL_MAP = new Map([
+  ["Read", ["view_file"]],
+  ["Grep", ["grep_search"]],
+  ["Glob", ["find_by_name", "list_dir"]],
+]);
+
+function splitFrontmatter(text, file) {
+  const match = text.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
+  if (!match) throw new Error(`${file} has no frontmatter`);
+  const fields = Object.fromEntries(match[1].split("\n").map((line) => line.match(/^([\w-]+):[ \t]*(.*)$/)).filter(Boolean).map(([, key, value]) => [key, value]));
+  return { fields, body: match[2] };
+}
+
+// A definition whose tools are all mapped is rendered; any other is reported with its unmapped tools.
+function renderAgAgents() {
+  const agentsSrc = join(REPO_ROOT, "claude", "agents");
+  const rendered = [];
+  const skipped = [];
+  for (const file of listDir(agentsSrc).filter((n) => n.endsWith(".md")).sort()) {
+    const { fields, body } = splitFrontmatter(readFileSync(join(agentsSrc, file), "utf-8").replace(/\r\n/g, "\n"), file);
+    const name = (fields.name || "").trim();
+    if (!name) throw new Error(`${file} has no name`);
+    const rawDesc = (fields.description || "").trim();
+    if (!rawDesc) throw new Error(`${file} has no description`);
+    let desc = rawDesc;
+    if (rawDesc.startsWith('"') && rawDesc.endsWith('"')) {
+      try {
+        desc = JSON.parse(rawDesc);
+      } catch {
+        /* keep literal */
+      }
+    }
+    // No tools: line means all tools in Claude Code, which has no agy equivalent.
+    const claudeTools = fields.tools === undefined ? null : fields.tools.split(",").map((t) => t.trim()).filter(Boolean);
+    const unmapped = claudeTools === null ? ["all tools"] : claudeTools.filter((t) => !AG_TOOL_MAP.has(t));
+    if (unmapped.length) {
+      skipped.push({ name, unmapped });
+      continue;
+    }
+    const agTools = [...AG_TOOL_MAP].filter(([tool]) => claudeTools.includes(tool)).flatMap(([, names]) => names);
+    const toolsLines = agTools.length ? ["tools:", ...agTools.map((t) => `  - ${t}`)] : ["tools: []"];
+    const model = (fields.model || "").trim() === "haiku" ? "flash" : "inherit";
+    const content = ["---", `name: ${name}`, `description: ${JSON.stringify(desc)}`, ...toolsLines, "subagent: true", "mainAgent: true", `model: ${model}`, "---", generatedLine(`claude/agents/${file}`), body].join("\n");
+    rendered.push({ name, content });
+  }
+  return { rendered, skipped };
+}
+
+function unrenderedText(skipped) {
+  return skipped.map(({ name, unmapped }) => `${name} (${unmapped.join(", ")})`).join(", ");
+}
+
+const agAgentDest = (name) => join(GEMINI_AGENTS_DIR, name, "agent.md");
+const isHandMadeAgent = (dest) => isFile(dest) && !readFileSync(dest, "utf-8").includes(GENERATED_PREFIX);
+
+// File by file: any other folder under agents/ is the user's and stays untouched; a same-name file without the marker is the user's own and its backup is kept.
+function syncAgAgents(plan = renderAgAgents()) {
+  const replaced = [];
+  for (const { name, content } of plan.rendered) {
+    const dest = agAgentDest(name);
+    if (isFile(dest) && readFileSync(dest, "utf-8") === content) continue;
+    const handMade = isHandMadeAgent(dest);
+    const kept = backup(dest, { keep: handMade });
+    if (handMade && kept) replaced.push({ name, backup: kept });
+    writeTextLf(dest, content);
+  }
+  const pruned = [];
+  for (const { name } of plan.skipped) {
+    const dest = agAgentDest(name);
+    if (isFile(dest) && readFileSync(dest, "utf-8").includes(GENERATED_PREFIX)) {
+      rmSync(dest, { force: true });
+      const dir = dirname(dest);
+      if (listDir(dir).length === 0) rmdirSync(dir);
+      pruned.push(name);
+    }
+  }
+  return { rendered: plan.rendered.map((a) => a.name), skipped: plan.skipped, replaced, pruned };
+}
+
+const replacedAgentText = ({ name, backup: kept }) => `replaced your own ${name} agent file, the previous one is kept at ${kept}`;
+
+// Deploy aki-route-guard.mjs to ~/.gemini/config/hooks/ and merge only the "aki-route-guard" top-level key in ~/.gemini/config/hooks.json (foreign keys untouched).
+function syncAgHooks() {
+  mkdirSync(GEMINI_HOOKS_DIR, { recursive: true });
+  const hookSrc = join(REPO_ROOT, "claude", "hooks", "aki-route-guard.mjs");
+  const hookDest = join(GEMINI_HOOKS_DIR, "aki-route-guard.mjs");
+  const srcText = readFileSync(hookSrc, "utf-8");
+  if (!isFile(hookDest) || readFileSync(hookDest, "utf-8") !== srcText) {
+    writeTextLf(hookDest, srcText);
+    if (!IS_WIN) {
+      try {
+        chmodSync(hookDest, 0o755);
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+  const existing = isFile(GEMINI_HOOKS_JSON) ? readFileSync(GEMINI_HOOKS_JSON, "utf-8") : null;
+  const data = existing ? JSON.parse(existing) : {};
+  const hookCmd = `node "${hookDest}"`;
+  const matchers = [
+    "^(?:edit_file|write_file|write_to_file|replace_file_content|multi_replace_file_content|delete_file|move_file|notebook_edit)$",
+    "^mcp__.+__(?:edit_file|write_file|move_file)$",
+    "^(?:read_file|view_file)$",
+  ];
+  data["aki-route-guard"] = {
+    PreToolUse: matchers.map((matcher) => ({
+      matcher,
+      hooks: [{ type: "command", command: hookCmd, timeout: 10 }],
+    })),
+  };
+  const next = JSON.stringify(data, null, 2) + "\n";
+  if (existing !== next) {
+    if (existing !== null) {
+      backup(GEMINI_HOOKS_JSON);
+      pruneBackups(GEMINI_HOOKS_JSON, 1);
+    }
+    writeTextLf(GEMINI_HOOKS_JSON, next);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -469,7 +627,7 @@ function installCodexInstructions() {
 }
 
 // ---------------------------------------------------------------------------
-// rtk — optional output compressor on Claude Code's Bash tool; opt-in accuracy-first config (README § Optional: rtk, docs/plan/rtk-accuracy-first.md)
+// rtk — optional output compressor on Claude Code's Bash tool; opt-in accuracy-first config (README § Optional: rtk, docs/plan/done/rtk-accuracy-first.md)
 // ---------------------------------------------------------------------------
 
 const RTK_OPT_OUT = "# akidevrule: rtk off";
@@ -513,7 +671,8 @@ function tomlTable(text, name) {
   const header = new RegExp(`^[ \\t]*\\[${escapeRe(name)}\\][ \\t]*(#.*)?$`, "m");
   const h = text.search(header);
   if (h === -1) return null;
-  const bodyStart = text.indexOf("\n", h) + 1;
+  const nl = text.indexOf("\n", h);
+  const bodyStart = nl === -1 ? text.length : nl + 1;
   const rest = text.slice(bodyStart);
   const next = rest.search(TOML_HEADER);
   const end = next === -1 ? text.length : bodyStart + next;
@@ -573,7 +732,9 @@ function rtkConfigure(cfg) {
     write((text ? text.replace(/\s*$/, "") + "\n\n" : "") + rtkHooksTable());
     return { path: cfg, state: text ? "appended" : "written" };
   }
-  write(text.slice(0, hooks.bodyStart) + `exclude_commands = [ ${RTK_MANAGED_MARK}\n${rtkExcludeLines()}\n]\n` + text.slice(hooks.bodyStart));
+  const prefix = text.slice(0, hooks.bodyStart);
+  const sep = prefix && !prefix.endsWith("\n") ? "\n" : "";
+  write(prefix + sep + `exclude_commands = [ ${RTK_MANAGED_MARK}\n${rtkExcludeLines()}\n]\n` + text.slice(hooks.bodyStart));
   return { path: cfg, state: "appended" };
 }
 
@@ -624,12 +785,17 @@ function validateJsonObject(path, label) {
   }
 }
 
-function preflightInstallSettings(claudeDirs) {
+function preflightInstall(claudeDirs) {
   for (const claudeDir of claudeDirs) validateJsonObject(join(claudeDir, "settings.json"), "Claude settings");
-  if (!isDir(GEMINI_DIR)) return;
-  validateJsonObject(join(GEMINI_DIR, "config", "skills.json"), "Gemini skills config");
-  validateJsonObject(join(GEMINI_DIR, "antigravity-cli", "settings.json"), "Antigravity settings");
-  validateJsonObject(join(GEMINI_DIR, "settings.json"), "Antigravity settings");
+  if (isDir(GEMINI_DIR)) {
+    validateJsonObject(join(GEMINI_DIR, "config", "skills.json"), "Gemini skills config");
+    validateJsonObject(GEMINI_HOOKS_JSON, "Antigravity hooks");
+    validateJsonObject(join(GEMINI_DIR, "antigravity-cli", "settings.json"), "Antigravity settings");
+    validateJsonObject(join(GEMINI_DIR, "settings.json"), "Antigravity settings");
+  }
+  const agRulesPlan = prepareAgRules();
+  const agAgentsPlan = renderAgAgents();
+  return { agRulesPlan, agAgentsPlan };
 }
 
 function mergeSettings(settingsPath, installRoot, claudeDir) {
@@ -714,7 +880,8 @@ function mergeSettings(settingsPath, installRoot, claudeDir) {
     }
   };
   hooks.PreToolUse = hooks.PreToolUse.filter((e) => !isAkiRouteGuard(e));
-  for (const matcher of ["Edit|MultiEdit|Write|NotebookEdit", "Read"]) {
+  const MCP_WRITE_MATCHER = "^mcp__.+__(?:edit_file|write_file|move_file)$";
+  for (const matcher of ["Edit|MultiEdit|Write|NotebookEdit", MCP_WRITE_MATCHER, "Read"]) {
     hooks.PreToolUse.push({
       matcher,
       hooks: [
@@ -750,7 +917,7 @@ function preAllowHarnessScripts(claudeDirs) {
       const allow = (data.permissions && data.permissions.allow) || [];
       for (const root of recoverSkillRoots(allow, isOwned, HOME)) knownRoots.add(root);
     } catch {
-      /* malformed file: preflightInstallSettings already validated this before install runs */
+      /* malformed file: preflightInstall already validated this before install runs */
     }
   }
   const ctx = {
@@ -764,10 +931,10 @@ function preAllowHarnessScripts(claudeDirs) {
       geminiSkills: GEMINI_SKILLS_DIR,
       kiro: join(HOME, ".kiro"),
       kiroSkills: KIRO_SKILLS_DIR,
-      codex: join(HOME, ".codex"),
+      codex: CODEX_HOME,
       agentsSkills: CODEX_SKILLS_DIR,
       cursor: join(HOME, ".cursor"),
-      opencode: join(HOME, ".config", "opencode"),
+      opencode: OPENCODE_DIR,
     },
   };
   const io = {
@@ -993,6 +1160,20 @@ async function inspectStatus(claudeDirs) {
   if (isDir(CODEX_HOME)) console.log(`🤖 Codex (${toTildePath(CODEX_HOME)}): will write the managed block in AGENTS.md (your own lines kept) and set project_doc_max_bytes in config.toml when absent`);
 
   if (isDir(GEMINI_DIR)) {
+    const { rendered, skipped } = renderAgAgents();
+    console.log(`🧠 Antigravity agents (${rendered.length}): will render to ${toTildePath(GEMINI_AGENTS_DIR)} (${rendered.map((a) => a.name).join(", ")})${skipped.length ? `; not rendered, a tool has no proven agy name: ${unrenderedText(skipped)}` : ""}`);
+    for (const { name } of rendered) if (isHandMadeAgent(agAgentDest(name))) console.log(`   ⚠️  will replace your own ${name} agent file in ${toTildePath(GEMINI_AGENTS_DIR)}, a copy is kept`);
+    if (isFile(GEMINI_HOOKS_JSON)) {
+      try {
+        const hdata = JSON.parse(readFileSync(GEMINI_HOOKS_JSON, "utf-8"));
+        if (hdata && hdata["aki-route-guard"]) console.log("  ✅ Antigravity hooks: aki-route-guard already registered in ~/.gemini/config/hooks.json.");
+        else console.log("  ⚠️  Antigravity hooks: aki-route-guard will be added to ~/.gemini/config/hooks.json.");
+      } catch (e) {
+        console.log(`  ❌ Error reading Antigravity hooks: ${e}`);
+      }
+    } else {
+      console.log("  ⚠️  Antigravity hooks: ~/.gemini/config/hooks.json will be created with aki-route-guard.");
+    }
     const agSettings = join(GEMINI_DIR, "antigravity-cli", "settings.json");
     if (isFile(agSettings)) {
       try {
@@ -1017,7 +1198,7 @@ async function inspectStatus(claudeDirs) {
 // print_summary (post-install)
 // ---------------------------------------------------------------------------
 
-function printSummary(claudeDirs, preAllow, codex, rtk) {
+function printSummary(claudeDirs, preAllow, codex, rtk, agAgents, agWarnings) {
   console.log(`\n${greenBold("=== INSTALL SUCCEEDED ===")}`);
 
   const gitHash = gitShortHash(REPO_ROOT);
@@ -1057,6 +1238,14 @@ function printSummary(claudeDirs, preAllow, codex, rtk) {
       if (name.endsWith(".md")) console.log(`  🧠 ${basename(name, ".md")}`);
     }
   }
+  if (agAgents) {
+    console.log();
+    console.log(cyanBold(`Antigravity agents deployed (${toTildePath(GEMINI_AGENTS_DIR)} — your own agents there are untouched):`));
+    for (const name of agAgents.rendered) console.log(`  🧠 ${name}`);
+    for (const entry of agAgents.replaced) console.log(`  ⚠️  ${replacedAgentText(entry)}`);
+    if (agAgents.pruned.length) console.log(`  🗑️  Pruned stale generated Antigravity agent(s) after tool change: ${agAgents.pruned.join(", ")}`);
+    if (agAgents.skipped.length) console.log(`  ℹ️  Not rendered, a tool has no proven Antigravity name and a wrong one can hang the subagent: ${unrenderedText(agAgents.skipped)}`);
+  }
 
   console.log();
   console.log(cyanBold("Other CLI skill roots synced (harmless if that CLI isn't installed):"));
@@ -1089,9 +1278,22 @@ function printSummary(claudeDirs, preAllow, codex, rtk) {
 
   console.log();
   console.log(cyanBold("Hooks deployed:"));
-  console.log("  🚧 aki-route-guard (PreToolUse on Edit|MultiEdit|Write|NotebookEdit and Read) — edit gate: denies the first edit of an artifact type until its routed rule was Read whole after the last compaction; Read of a rule file is widened to the whole file; AKI_ROUTE_GUARD=0 disables");
-  console.log("  🔁 aki-compact-reread (SessionStart, compact only) — one notice after a compaction: routed rules left context, re-read before the next edit");
+  const agHookNote = agAgents ? " + Antigravity (~/.gemini/config/hooks.json, plus one-shot post-CHECKPOINT notice on file-mutating calls)" : "";
+  console.log(`  🚧 aki-route-guard (Claude Code${agHookNote}) — PreToolUse edit gate: denies the first edit of an artifact type until its routed rule was read whole after the last compaction; partial rule reads widened on Claude${agAgents ? " / denied on AGY" : ""}; AKI_ROUTE_GUARD=0 disables`);
+  console.log("  🔁 aki-compact-reread (SessionStart, compact only) — one notice after a compaction: routed rules left context, re-read them and the owner's messages before the next act");
   console.log("  📢 aki-update-check (SessionStart, notify-only) — notifies when a new rule version is available");
+
+  if (agWarnings && (agWarnings.geminiOversized || agWarnings.agRuleOversized.length)) {
+    console.log();
+    console.log(yellowBold(`Antigravity ${AG_RULE_BYTE_CAP}-byte cap warnings:`));
+    if (agWarnings.geminiOversized) {
+      console.log(`  ⚠️  ${agWarnings.geminiOversized.file} is ${agWarnings.geminiOversized.bytes} bytes (above ${AG_RULE_BYTE_CAP}-byte cap — Antigravity truncates the end of GEMINI.md / GEMINI.local.md)`);
+    }
+    if (agWarnings.agRuleOversized.length) {
+      const list = agWarnings.agRuleOversized.map((o) => `${o.file} (${o.trigger}, ${o.bytes} B)`).join(", ");
+      console.log(`  ⚠️  Non-always_on rule(s) above ${AG_RULE_BYTE_CAP}-byte cap: ${list} — may truncate if injected inline instead of read_file`);
+    }
+  }
 
   printRtkSummary(rtk);
 
@@ -1116,7 +1318,7 @@ function ask(question) {
 // Main install logic
 // ---------------------------------------------------------------------------
 
-async function runInstall(claudeDirs, { rtkFlag = false } = {}) {
+async function runInstall(claudeDirs, { rtkFlag = false, agRulesPlan = null, agAgentsPlan = null } = {}) {
   const sameCheckout = await inspectStatus(claudeDirs);
 
   // Skip the prompt only for a byte-identical overwrite (same commit, clean tree).
@@ -1202,6 +1404,8 @@ async function runInstall(claudeDirs, { rtkFlag = false } = {}) {
   const codex = installCodexInstructions();
 
   // --- 4. GEMINI.md (only when ~/.gemini exists) ---
+  let agAgents = null;
+  let agWarnings = null;
   if (isDir(GEMINI_DIR)) {
     const geminiFile = join(GEMINI_DIR, "GEMINI.md");
     const geminiLocal = join(GEMINI_DIR, "GEMINI.local.md");
@@ -1220,21 +1424,21 @@ async function runInstall(claudeDirs, { rtkFlag = false } = {}) {
       console.log(`📝 Created ${geminiLocal} (machine-local template)`);
     }
 
-    backup(geminiFile);
-    if (hadUnmanaged) keepBackup(geminiFile);
-    pruneBackups(geminiFile, hadUnmanaged ? 2 : 1);
+    backup(geminiFile, { keep: hadUnmanaged });
+    pruneBackups(geminiFile, 1);
 
     const d = new Date();
     const geminiVersion = `V${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}`;
     const geminiTemplate = readFileSync(join(REPO_ROOT, "payload", "GEMINI.md"), "utf-8");
     const geminiContent = geminiTemplate.split("__VERSION__").join(geminiVersion);
+    const nextSection = Math.max(0, ...[...geminiContent.matchAll(/^## (\d+)\./gm)].map((m) => Number(m[1]))) + 1;
 
     const propagateCmd = `node "${join(REPO_ROOT, "install.mjs")}"`;
     const geminiSourceBlock =
-      "\n## 15. Shared rule source — edit source, not deployed copy (ABSOLUTE)\n\n" +
-      `The deployed rule corpus at \`${INSTALL_ROOT}\` are **overwritten on every install**.\n` +
+      `\n## ${nextSection}. Shared rule source — edit source, not deployed copy (ABSOLUTE)\n\n` +
+      `The deployed rule corpus at \`${INSTALL_ROOT}\` is **overwritten on every install**.\n` +
       "To change any shared rule:\n" +
-      `1. Edit in the **source repo**: \`${join(REPO_ROOT, "payload")}/\` (rules) or \`${join(REPO_ROOT, "claude")}/\` (runtime assets).\n` +
+      `1. Edit in the **source repo**: \`${join(REPO_ROOT, "payload")}/\` (rules), \`${join(REPO_ROOT, "skills")}/\` (skills), or \`${join(REPO_ROOT, "claude")}/\` (runtime assets).\n` +
       `2. Read \`${join(REPO_ROOT, "CLAUDE.md")}\` first — it lists which files must be updated together.\n` +
       `3. Run \`${propagateCmd}\` to propagate.\n\n` +
       `**NEVER edit files under \`${INSTALL_ROOT}\` directly** — changes will be silently lost on the next install.\n`;
@@ -1244,15 +1448,33 @@ async function runInstall(claudeDirs, { rtkFlag = false } = {}) {
     writeTextLf(geminiFile, fullGemini);
 
     console.log(`🤖 Installed ${geminiFile} (marker ${geminiMarker}${geminiVersion}])`);
+    const geminiBytes = Buffer.byteLength(fullGemini, "utf8");
+    const geminiOversized = geminiBytes > AG_RULE_BYTE_CAP ? { file: geminiFile, bytes: geminiBytes } : null;
+    if (geminiOversized) console.log(`  ⚠️  ${geminiFile} is ${geminiBytes} bytes: Antigravity truncates a rule file above ${AG_RULE_BYTE_CAP} bytes, so the end of the file (your own GEMINI.local.md part) is lost.`);
     if (hadUnmanaged) {
       console.log("  ⚠️  Your previous ~/.gemini/GEMINI.md was replaced (saved as *.akidevrule-backup-*).");
       console.log(`      Move any machine-local lines from that backup into ${geminiLocal}.`);
     }
 
     // --- Antigravity rules ---
-    const agCount = installAgRules();
+    const rulesPlan = agRulesPlan || prepareAgRules();
+    const agCount = installAgRules(rulesPlan);
     console.log(`🧭 Installed ${agCount} rule(s) to ${GEMINI_RULES_DIR} (read by AG, AG IDE and AGY)`);
+    if (rulesPlan.oversized.length) {
+      const list = rulesPlan.oversized.map((o) => `${o.file} (${o.trigger}, ${o.bytes} B)`).join(", ");
+      console.log(`  ⚠️  Above ${AG_RULE_BYTE_CAP}-byte cap (non-fatal): ${list}`);
+    }
 
+    // --- Antigravity agents ---
+    agAgents = syncAgAgents(agAgentsPlan || renderAgAgents());
+    console.log(`🧠 Rendered ${agAgents.rendered.length} agent(s) to ${GEMINI_AGENTS_DIR} (read by AGY)`);
+    for (const entry of agAgents.replaced) console.log(`  ⚠️  ${replacedAgentText(entry)}`);
+    if (agAgents.pruned.length) console.log(`  🗑️  Pruned stale generated Antigravity agent(s) after tool change: ${agAgents.pruned.join(", ")}`);
+    agWarnings = { geminiOversized, agRuleOversized: rulesPlan.oversized };
+
+    // --- Antigravity hooks ---
+    syncAgHooks();
+    console.log(`🚧 Installed aki-route-guard hook to ${GEMINI_HOOKS_DIR} & ${GEMINI_HOOKS_JSON}`);
     // --- Antigravity skills ---
     syncAkiSkills(GEMINI_SKILLS_DIR);
     syncAkiSkills(join(INSTALL_ROOT, "agskills"));
@@ -1268,7 +1490,7 @@ async function runInstall(claudeDirs, { rtkFlag = false } = {}) {
   const rtk = rtkFound ? (rtkKnown || (rtkYes ? rtkConfigure(rtkFound.path) : { path: rtkFound.path, state: "declined" })) : null;
 
   dropRunBackups();
-  printSummary(claudeDirs, preAllow, codex, rtk);
+  printSummary(claudeDirs, preAllow, codex, rtk, agAgents, agWarnings);
 }
 
 // ---------------------------------------------------------------------------
@@ -1291,8 +1513,8 @@ async function main() {
     process.exit(0);
   }
   const claudeDirs = getClaudeDirs(argv);
-  preflightInstallSettings(claudeDirs);
-  await runInstall(claudeDirs, { rtkFlag: argv.includes("--rtk") });
+  const { agRulesPlan, agAgentsPlan } = preflightInstall(claudeDirs);
+  await runInstall(claudeDirs, { rtkFlag: argv.includes("--rtk"), agRulesPlan, agAgentsPlan });
 }
 
 main().catch((err) => {

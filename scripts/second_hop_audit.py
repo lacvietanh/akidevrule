@@ -1,15 +1,15 @@
-# Second-hop audit: for each Claude Code session that edited an artifact type, did the model Read the routed rule file? Runs locally against ~/.claude/projects, no API spend. From the Mac: ssh bien cat /home/guest/aki/AkiDevRule/scripts/second_hop_audit.py | python3 - [CUT] [--by-model]
+# Second-hop audit: for each Claude Code session that edited an artifact type, did the model Read the routed rule file? Runs locally against ~/.claude/projects, no API spend. Usage: python3 scripts/second_hop_audit.py [CUT] [--by-model]
 # --by-model splits every row by the assistant `model` field and adds the compaction/shell-read table (docs/plan/done/claude-5-5-overrides.md Item 4): receipt in the first assistant text after a compact_boundary, routed rule re-read after the last boundary before an edit, Bash cat/head/sed of one known file versus Read.
 import json,glob,re,os,sys
 from pathlib import Path
 from collections import defaultdict,Counter
-TOPIC={'RULE-coding.md':'coding','RULE-pattern-core.md':'pattern','RULE-release.md':'release','RULE-docs.md':'docs','RULE-stack-akiNuxtCf.md':'stack','RULE-ui-pattern.md':'ui','RULE-stack-tauri.md':'tauri','RULE-db-design.md':'db','RULE-test.md':'test','RULE-content-write.md':'content'}
+TOPIC={'RULE-coding.md':'coding','RULE-pattern-core.md':'pattern','METHOD-deep-think.md':'think','RULE-release.md':'release','RULE-docs.md':'docs','RULE-stack-akiNuxtCf.md':'stack','RULE-ui-pattern.md':'ui','METHOD-ux-psych.md':'ux','RULE-stack-tauri.md':'tauri','RULE-db-design.md':'db','RULE-test.md':'test','RULE-content-write.md':'content'}
 def load_map():
     here=[Path(__file__).resolve().parents[1]/'payload'/'route-map.json'] if '__file__' in globals() else []
-    for p in [Path.home()/'.aki'/'akidevrule'/'route-map.json']+here:
+    for p in here+[Path.home()/'.aki'/'akidevrule'/'route-map.json']:
         try: return json.loads(p.read_text())['routes']
         except (OSError,ValueError,KeyError): pass
-    print('second_hop_audit: route-map.json not found in ~/.aki/akidevrule or payload/',file=sys.stderr); sys.exit(2)
+    print('second_hop_audit: route-map.json not found in payload/ or ~/.aki/akidevrule',file=sys.stderr); sys.exit(2)
 ROUTES=load_map()
 def routed(path,cwd):
     p=path.replace('\\','/'); name=p.rsplit('/',1)[-1]; ext=os.path.splitext(name)[1][1:].lower()

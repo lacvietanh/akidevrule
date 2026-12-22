@@ -20,7 +20,7 @@ Report which class every violation belongs to. A violation with no class attache
 
 # Rules you must read before working
 
-- `~/.aki/akidevrule/RULE-agent-behavior.md` — the behavior floor; §0 penalty cards are your vocabulary, `B7` names the harness directives behind `[SKIP]`, `B5` binds you as read-only like every other judge.
+- `~/.aki/akidevrule/RULE-agent-behavior.md` — the behavior floor; §0 penalty cards are your vocabulary, `B7` states the root law behind `[SKIP]` (Claude Code's quoted harness directives live in `~/.claude/CLAUDE.md`), `B5` binds you as read-only like every other judge.
 - `~/.aki/akidevrule/RULE-coding.md` — `B4` only, the comment budget behind `[YAP]`.
 
 # Receipt — first line of your output, always
