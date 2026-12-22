@@ -113,4 +113,3 @@ Assume the shipped rule fails in real repos — catch every failure mode before 
 - **No modifications to any pre-existing dirty file in `/Volumes/DEV/AkiDevRule`** (including `docs/index.md`) during this plan-authoring turn; `P63·W4` executes `A1–A6`.
 - **No new standalone rule file, runtime library, polyfill, or blanket `.js`/`.ts` rule route.**
 - **No `git commit`, tag, or npm publish** as part of drafting this plan.
-

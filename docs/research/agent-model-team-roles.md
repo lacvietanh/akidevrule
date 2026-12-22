@@ -283,5 +283,3 @@ Sources: [Moonshot reasoning-effort guide](https://platform.kimi.ai/docs/guide/u
 - 2026-12-08 · § R4 Three.js verification: a preliminary chat summary attributed a 74.57 overall score and Kimi leadership to Three.js Eval. Direct source verification before this file write found a live human-Elo methodology and the opposite ordering; those preliminary numbers and the leadership claim were excluded rather than persisted.
 - 2026-12-08 · § R4 Kodus Heavy: the preliminary statement that extra agents gave Kimi no recall gain was corrected to +9.4% bugs found, with lower precision and an 85.4% cost-per-PR increase. Balanced-first remains the efficiency recommendation.
 - 2026-12-08 · Decision: the original smaller operational roster omitted Kimi. The amended roster adds Kimi for deep review/independent verification only; it does not add a Kimi Three.js leadership role. This is an owner-requested in-place revision of the same research file; superseded decisions and rejected chat-stage claims are retained here rather than silently erased.
-
-
