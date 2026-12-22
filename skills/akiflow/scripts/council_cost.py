@@ -5,9 +5,10 @@
 #   <session-dir>  a room under ~/.aki/agent-council/<project>/<session>/; its chat.md line 2 carries the `claude-session <uuid>` stamp council_open.py writes. Rooms opened before that stamp carry none.
 #   --session      explicit session id — the only way to cost an unstamped room, and takes precedence over a parsed stamp when both are given.
 #
-# The harness writes each seat its own transcript, so a seat IS one ~/.claude/projects/<cwd-slug>/<session-id>/subagents/agent-*.jsonl and the lead is the plain <session-id>.jsonl beside it — no chain-walking to separate interleaved turns.
+# The harness writes each seat its own transcript, so a seat IS one $CLAUDE_CONFIG_DIR/projects/<cwd-slug>/<session-id>/subagents/agent-*.jsonl (default ~/.claude) and the lead is the plain <session-id>.jsonl beside it — no chain-walking to separate interleaved turns.
 # Scope is the Claude meter, and that is the complete answer rather than a partial one — why a headless lane on another vendor's quota is left out instead of missing: docs/arch/akiflow.md § Close-out accounting.
 # Dollar cost is deliberately not computed: per-model prices drift, and a hardcoded table in a distributed script rots.
+import os
 import sys
 import json
 import re
@@ -72,8 +73,14 @@ def main():
     while i < len(args):
         a = args[i]
         if a == "--session":
+            if i + 1 >= len(args) or args[i + 1].startswith("-"):
+                print(USAGE, file=sys.stderr)
+                sys.exit(2)
             i += 1
-            session_override = args[i] if i < len(args) else None
+            session_override = args[i]
+        elif a.startswith("-"):
+            print(f"council_cost.py: unknown flag: {a}", file=sys.stderr)
+            sys.exit(2)
         elif session_dir_arg is None:
             session_dir_arg = a
         else:
@@ -93,16 +100,19 @@ def main():
             print(USAGE, file=sys.stderr)
             print(f"no chat.md in {session_dir} — not a council room.", file=sys.stderr)
             sys.exit(2)
-        text = chat_path.read_text(encoding="utf-8", errors="replace")
-        m = STAMP_RE.search(text)
+        lines = chat_path.read_text(encoding="utf-8", errors="replace").splitlines()
+        m = STAMP_RE.search(lines[1] if len(lines) > 1 else "")
         if not m:
             print(f"session id unknown: {chat_path} carries no claude-session stamp — this room predates the stamp.", file=sys.stderr)
             print("per-seat cost cannot be attributed without a session id: rerun with --session <uuid>.", file=sys.stderr)
             sys.exit(1)
         session_id = m.group(1)
 
-    slug = str(Path.cwd()).replace("/", "-")
-    project_dir = Path.home() / ".claude" / "projects" / slug
+    # Claude Code names the folder by turning every character outside [A-Za-z0-9-] into '-', dots included.
+    slug = re.sub(r"[^A-Za-z0-9-]", "-", str(Path.cwd()))
+    config_env = os.environ.get("CLAUDE_CONFIG_DIR", "").strip()
+    claude_dir = Path(config_env).expanduser() if config_env else Path.home() / ".claude"
+    project_dir = claude_dir / "projects" / slug
     main_file = project_dir / f"{session_id}.jsonl"
     if not main_file.is_file():
         print(f"no transcript for session {session_id}: {main_file} does not exist.", file=sys.stderr)

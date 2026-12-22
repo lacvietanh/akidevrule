@@ -36,9 +36,9 @@ def load(path):
 
 def save(path, data):
     data["updated_at"] = now_ms()
-    with Path(path).open("w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-        f.write("\n")
+    # Encoded before the file is opened: text that cannot be encoded must fail with the old file still whole.
+    content = (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    Path(path).write_bytes(content)
 
 
 def new_id(data):

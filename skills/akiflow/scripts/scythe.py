@@ -2,7 +2,7 @@
 # scythe.py — mechanical lint for the greppable penalty-card classes (RULE-agent-behavior.md §0).
 # Detects [WRAP] (hard-wrapped code comments / markdown prose) and [YAP] (oversize comments — flagged "review", never a verdict).
 # [FLUFF] (density) and [SKIP] (a skipped mandatory step) are judgment and deliberately out of scope for a script.
-# Usage: scythe.py [--all] <file|dir> [...]   A dir expands to its git-tracked files; outside a repo, to find(1).
+# Usage: scythe.py [--all] [--refs] <file|dir> [...]  (--refs checks docs.A7 unit pointers)   A dir expands to its git-tracked files; outside a repo, to find(1).
 # Output: [TAG] path:line[-line] | short label      Exit: 0 clean · 1 findings · 2 usage error.
 # Past 40 findings (SCYTHE_CAP) output becomes a capped list plus per-tag and per-file counts; --all prints everything.
 
@@ -243,19 +243,130 @@ def collect_files(target: str) -> list[str]:
     sys.exit(2)
 
 
+
+# --- Durable unit-address / pointer detector (--refs, docs.A7) --------------
+
+_HISTORICAL_PARTS = ('changelog.md', '/docs/research/', '/docs/plan/done/')
+_REF_LINE_RE = re.compile(r'(?<![\w/])([A-Za-z0-9_./-]+\.[A-Za-z0-9]+):(\d+)(?:-\d+)?\b|#L(\d+)\b')
+_REF_SEC_RE = re.compile(r'`([A-Za-z0-9_./-]+\.md)\s*§\s*([^`|\n\)]+)`')
+_HEADING_RE = re.compile(r'^(#{1,6})\s+(.+?)\s*$')
+
+
+def _is_historical(path: str) -> bool:
+    norm = path.replace('\\', '/').lower()
+    return any(norm.endswith(p) if p.endswith('.md') else p in norm for p in _HISTORICAL_PARTS)
+
+
+def _norm_heading(text: str) -> str:
+    t = text.strip().strip('`').rstrip('.:')
+    t = re.sub(r'^#+\s*', '', t)
+    t = re.sub(r'\s+', ' ', t)
+    return t.lower()
+
+
+def _index_headings(md_path: Path) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    fence = False
+    fence_run = ''
+    try:
+        lines = md_path.read_text(encoding='utf-8', errors='replace').splitlines()
+    except OSError:
+        return counts
+    for raw_line in lines:
+        fm = re.match(r'^[ \t]*(`{3,}|~{3,})', raw_line)
+        if fence:
+            if fm and fm.group(1)[0] == fence_run[0] and len(fm.group(1)) >= len(fence_run):
+                fence, fence_run = False, ''
+            continue
+        if fm:
+            fence, fence_run = True, fm.group(1)
+            continue
+        hm = _HEADING_RE.match(raw_line)
+        if hm:
+            full = _norm_heading(hm.group(2))
+            counts[full] = counts.get(full, 0) + 1
+            code_m = re.match(r'^([A-Za-z]+\d+|§\d+)(?:\.|\s|$)', hm.group(2).strip())
+            if code_m:
+                k = code_m.group(1).lower()
+                counts[k] = counts.get(k, 0) + 1
+    return counts
+
+
+def _lint_refs(path: str, root: Path | None = None) -> list[str]:
+    """Check durable markdown unit references per docs.A7."""
+    p = Path(path)
+    if p.suffix.lower() not in ('.md', '.mdx') or _is_historical(str(p)):
+        return []
+    try:
+        lines = p.read_text(encoding='utf-8', errors='replace').splitlines()
+    except OSError as e:
+        print(f"scythe: cannot read {path}: {e}", file=sys.stderr)
+        return []
+
+    findings: list[str] = []
+    fence = False
+    fence_run = ''
+    base_dir = p.parent
+    repo_root = root if root is not None else base_dir
+    heading_cache: dict[Path, dict[str, int]] = {}
+
+    for lineno, raw_line in enumerate(lines, 1):
+        fm = re.match(r'^[ \t]*(`{3,}|~{3,})', raw_line)
+        if fence:
+            if fm and fm.group(1)[0] == fence_run[0] and len(fm.group(1)) >= len(fence_run):
+                fence, fence_run = False, ''
+            continue
+        if fm:
+            fence, fence_run = True, fm.group(1)
+            continue
+
+        stripped = re.sub(r'https?://\S+', '', raw_line)
+        for lm in _REF_LINE_RE.finditer(stripped):
+            token = lm.group(0)
+            if token in ('file:123', 'file.ext:123', '#L123'):
+                continue
+            ref_path = (lm.group(1) or '').lower()
+            if ref_path.endswith(('.log', '.jsonl', '.ndjson', '.out', '.err')):
+                continue
+            findings.append(f"[REF-LINE] {path}:{lineno} | line-number pointer '{token}' (use unit address, docs.A7)")
+
+        for sm in _REF_SEC_RE.finditer(raw_line):
+            rel = sm.group(1)
+            sec_raw = sm.group(2).strip().rstrip('.,;:')
+            cand = base_dir / rel
+            if not cand.is_file():
+                cand = repo_root / rel
+            if not cand.is_file():
+                continue
+            if cand not in heading_cache:
+                heading_cache[cand] = _index_headings(cand)
+            idx_map = heading_cache[cand]
+            key = _norm_heading(sec_raw)
+            hits = idx_map.get(key, 0)
+            if hits == 0:
+                findings.append(f"[REF-DEAD] {path}:{lineno} | '{rel} § {sec_raw}' not found")
+            elif hits > 1:
+                findings.append(f"[REF-DUP] {path}:{lineno} | '{rel} § {sec_raw}' matches {hits} headings")
+
+    return findings
+
+
 def main() -> None:
     show_all = False
+    check_refs = False
     cap = int(os.environ.get('SCYTHE_CAP', '40'))
     targets: list[str] = []
 
     for arg in sys.argv[1:]:
         if arg == '--all':
             show_all = True
+        elif arg == '--refs':
+            check_refs = True
         else:
             targets.append(arg)
 
     if not targets:
-        print("usage: scythe.py [--all] <file|dir> [...]", file=sys.stderr)
+        print("usage: scythe.py [--all] [--refs] <file|dir> [...]", file=sys.stderr)
         sys.exit(2)
 
     # Overlapping targets are a normal call shape, so identity is the real path: one file, one entry.
@@ -265,8 +376,11 @@ def main() -> None:
             seen.setdefault(os.path.realpath(f), f)
 
     all_findings: list[str] = []
+    repo_root = Path(os.getcwd())
     for f in seen.values():
         all_findings.extend(lint_file(f))
+        if check_refs:
+            all_findings.extend(_lint_refs(f, repo_root))
 
     if not all_findings:
         sys.exit(0)

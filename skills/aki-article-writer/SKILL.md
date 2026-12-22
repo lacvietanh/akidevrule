@@ -6,7 +6,7 @@ description: >-
   separate Image Scout subagent for images. Activate whenever the task writes,
   rewrites, translates or reviews an article, news or blog post, announcement or
   knowledge entry for any site, in any wording or language, including turning a
-  release, changelog or finding into a post.
+  release, changelog or finding into a post. A channel post or notification about a release is `release.B6` Short, outside this skill.
 ---
 
 # aki-article-writer
@@ -44,7 +44,7 @@ Pass these as the Article Worker brief alongside the topic and slug. `article_ar
 
 | Agent | Recommended model | Reason |
 |---|---|---|
-| Article Worker | Sonnet / Flash (default session model) | Holds full content context throughout |
-| Image Scout | **Gemini Flash / Claude Haiku** | Mechanical: search → download → inspect → process. Cheap model; blank context is no handicap |
+| Article Worker | Mid tier (default session model) | Holds full content context and writes files (`agent.A5` capability floor) |
+| Image Scout | **Cheap tier** (the host's `cheap` column in akiflow `references/harness-facts.md` § Model tiers) | Mechanical asset fetch: search → download → basic integrity check → resize into `output_dir`, removing only its own `$SCRATCH_DIR/img-<slug>` scratch folder (`scratch_dir` passed in brief) — never editing code, article copy, or config files; editorial/final visual suitability approval stays with the Mid-tier Article Worker (`agent.A5` capability floor) |
 
 Never use the same subagent for both content writing and image processing — the image pipeline is iterative and token-heavy; keeping it separate prevents context flooding in the Article Worker.

@@ -1,6 +1,6 @@
 ---
 name: akithink
-description: Structured deep thinking for decisions — restate the problem, excavate the goal chain to the ultimate goal, first-principles decomposition (facts/constraints/assumptions), mandatory critique (steelman, inversion, pre-mortem), then converge into a decision record. Thinking only: it never edits, runs or ships anything — acting on the record needs the owner's order (`agent.A3`), outside this skill. Self-run mode (non-interactive, decide and report) fires on an `agent.A3` deep-think trigger, on owner authorization, or when the owner asks in any wording or language to think deeply, research or be thorough; trivial two-way-door calls stay inline. Interactive session only when the owner asks for one. Best on a top-tier model (Opus/Fable).
+description: "Structured deep thinking for decisions — restate the problem, excavate the goal chain to the ultimate goal, first-principles decomposition (facts/constraints/assumptions), mandatory critique (steelman, inversion, pre-mortem), then converge into a decision record. Thinking only: it never edits, runs or ships anything — acting on the record needs the owner's order (`agent.A3`), outside this skill. Self-run mode (non-interactive, decide and report) fires on an `agent.A3` deep-think trigger — a question or open item about to reach the owner, a one-way door, a diagnosis, proposal or plan about to be presented, a change other features rely on — on owner authorization, or when the owner asks in any wording or language to think deeply, research or be thorough; trivial two-way-door calls stay inline. Interactive session only when the owner asks for one. Best on a top-tier model (Opus/Fable)."
 ---
 
 # akithink — structured deep-thinking session
@@ -29,7 +29,7 @@ Apply METHOD Module 1 (goal excavation). Climb the goal hierarchy to the ultimat
 
 ## Phase 3 — first principles
 
-Apply METHOD Module 2 (facts / real constraints / assumptions). If the problem has business or product context, also apply Module 4 (techbiz lens). Skip Module 4 explicitly, and say so, when the problem is a personal tool, art project, or pure research question.
+Apply METHOD Module 2 (facts / real constraints / assumptions), then Module 4 under its own gating line (`think.B4`).
 
 ## Phase 4 — critique
 
@@ -60,7 +60,9 @@ Runs all phases without waiting, when the owner authorizes the agent to decide o
 - Phase 1 restatement is written, not confirmed.
 - The Interaction rules pacing (1–2 questions per turn) does not apply — no questions are asked mid-session.
 - Questions reach the owner only via `agent.A3`'s escalation outcomes, never through this skill's own turn-by-turn interaction.
-- Phase 5 converges and reports the decision block (`agent.A3`'s converged outcome), and the session ends there. This skill thinks and never acts (`pattern.A3`): an order proceeds under `agent.A3`; a communication turn gets the block and nothing else. A durable decision gets a decision-record doc per `RULE-docs.md` — written on an order, proposed on a communication turn.
+- Phases 3–5 repeat as rounds per `think.A2`: item by item when the subject is a list, stopping on convergence at the `think.A2` tier floor (**2** two-way-door · **4–6** question/diagnosis/plan/shared behavior · **6–8** one-way-door/conflict/failed-twice/rules-skills, or within an owner-named range; a fixed count rotates through unprobed surfaces and records saturation instead of fabricating filler), every fact read this session.
+- When the owner asks for workers, the per-item runs go to them under `agent.A5`, and each return leg is its items' decision blocks and traces only: a worker that sends back its whole reasoning spends the context the delegation was for. The caller reads each trace against `think.A2` and owns the verdict.
+- Phase 5 converges and reports, under each item's number, the decision block (`agent.A3`'s converged outcome) — with the compact `think.A2` trace on `Q` escalations, one-way-door calls, major proposals/plans, or explicit owner depth/round-count orders, while routine two-way-door `T` calls emit only the 1-line `Decided:` block and routine `N` holds only their weight and close condition, unless a material EC/SFX surfaced — and the session ends there. This skill thinks and never acts (`pattern.A3`): an order proceeds under `agent.A3`; a communication turn gets the block and nothing else. A durable decision gets a decision-record doc per `RULE-docs.md` — written on an order, proposed on a communication turn.
 
 ## Invocation scope
 

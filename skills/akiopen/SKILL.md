@@ -13,7 +13,7 @@ Opening a project means rebuilding the picture of unfinished work from five plac
 ```bash
 git status --short && git diff --stat | tail -1
 python3 ~/.claude/skills/akidevsync-notes/scripts/notes_cli.py .akidevsync/notes.json list --pending --detail
-grep -c '^\s*- \[ \]' docs/plan/*.md docs/*.md /dev/null 2>/dev/null | grep -v ':0$'
+grep -Ec '^\s*([-*]|[0-9]+\.) \[ \]' docs/plan/*.md docs/*.md /dev/null 2>/dev/null | grep -v ':0$'
 grep -n '^Status:' docs/plan/*.md 2>/dev/null
 awk '/^## \[Unreleased\]/{f=1;next} /^## \[/{f=0} f' CHANGELOG.md | grep -c '^- '
 grep -rn -i 'needs owner\|needs mac\|manual test\|unverified' docs/plan/*.md 2>/dev/null
@@ -21,17 +21,18 @@ grep -rn -i 'needs owner\|needs mac\|manual test\|unverified' docs/plan/*.md 2>/
 
 | Surface | Pending means |
 |---|---|
-| Working tree | modified or untracked files; group them by directory, not one line per file |
+| Working tree *(state)* | modified or untracked files grouped by directory — neutral state header, never a ranked pending slot unless unclassified or blocking |
 | Notes | `.akidevsync/notes.json` tasks with `done: false`; pinned first |
 | Active plans | `docs/plan/*.md` outside `done/` with open `- [ ]` items, or a plan whose text says done but still sits outside `done/` (`docs.B1`) |
 | Inbox files | any top-level `docs/*.md` with open `- [ ]` items — tasks pushed in from an upstream standard or another repo |
-| Release | `[Unreleased]` has entries, or the tree changed with no entry yet (`release.A`) |
+| Release *(state)* | `[Unreleased]` bullet count — neutral state header, never a ranked pending slot unless drifted or a release was ordered (`release.A5`) |
 | Hand-offs | a line in an active plan waiting on the owner or another machine (`coding.B3`) |
 
 A surface the project does not have is skipped silently. A project `CLAUDE.md` may name additional inbox or plan paths; read it before scanning.
 
 ## Report — pending only, never an inventory
 
+- Open with one neutral `State:` line summarizing modified working-tree directories and `[Unreleased]` entry count (informational only — never occupies a ranked slot unless unclassified work or release drift blocks the next step).
 - One item per pending thing, at most seven, ranked by severity (`ux.C1`); the rest collapse into one count line.
 - **Pending = actionable now.** A box in a plan whose `Status:` parks it (wishlist, not scheduled, on hold), a step its own line gates on a date still ahead (`on or after`, `due`), and a check the plan marks optional (`when convenient`) are *waiting*: none takes a ranked slot; one waiting line names each with its trigger (`<step> ≥ <date> · <step> due <date> · <plan> wishlist`). A gate whose date has passed is pending again.
 - **Closed-but-unticked is checked before ranking.** An open box is closed only when the done-when or verify its own line states is already met in what the scan reads, or a later line or `Status:` records it done; closed is one *tick it* item, never open work (`docs.C3`). A file the line names being present, or a commit naming the step, is not evidence: a step can delete code from a file that stays, and step IDs repeat across plans. Unsure is open work.

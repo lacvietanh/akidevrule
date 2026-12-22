@@ -15,9 +15,9 @@ Use `search_web` to gather information from at least **two independent authorita
 
 | Domain | Authoritative sources |
 |---|---|
-| `kinhdich` / `tuvi` | Classical texts (I Ching, Tử Vi Bình Chú), recognised scholars with wide citations |
-| `vstshop` | Manufacturer website, official release notes (FabFilter, Spectrasonics, Native Instruments…) |
-| `akinet` / `akitao` | Official API docs, RFC, vendor technical documentation |
+| Classical / humanities | Primary classical texts, peer-reviewed or widely cited scholars |
+| Commercial / software products | Manufacturer website, official release notes, vendor specs |
+| Developer / technical | Official API docs, RFCs, vendor technical documentation |
 | General | Wikipedia (as a pointer to primary sources, not the source itself), reputable publications |
 
 ### 1.2 Claim classification
@@ -31,6 +31,8 @@ Label every load-bearing statement before writing:
 | `UNVERIFIED` | Cannot be confirmed right now | **Do not include in the published article** |
 
 A mislabelled FACT that is actually an ASSUMPTION is the one unrecoverable error in this phase.
+
+**Time-bound pieces** (news, a policy, pricing, quota or billing change, anything true only as of a date; an evergreen piece is exempt): the article cites each `FACT`'s official source by its canonical URL with the date it was verified; an official source and a community report that has no specific link are kept apart, the second never worded as the first; and one visible line, in the article's language, says the information is correct as of the publication date and may change.
 
 ### 1.3 File vs chat separation
 
@@ -70,8 +72,8 @@ Select the correct schema type based on project:
 | Content type | Required schemas | Key fields |
 |---|---|---|
 | Blog / news | `BlogPosting` + `Person` + `Organization` + `BreadcrumbList` | `headline`, `author`, `publisher`, `datePublished`, `image` |
-| Knowledge / glossary (kinhdich, tuvi) | `Article` + `DefinedTerm` + `DefinedTermSet` + `BreadcrumbList` | `definedTermCode`, `inDefinedTermSet` |
-| Product (vstshop) | `Product` + `Organization` + `Offer` + `BreadcrumbList` | `price`, `priceCurrency`, `availability` |
+| Knowledge / glossary | `Article` + `DefinedTerm` + `DefinedTermSet` + `BreadcrumbList` | `definedTermCode`, `inDefinedTermSet` |
+| Product | `Product` + `Organization` + `Offer` + `BreadcrumbList` | `price`, `priceCurrency`, `availability` |
 | Service / feature | `Service` + `Organization` + `BreadcrumbList` | `serviceType`, `provider` |
 
 **Organization block — required on every page:**
@@ -154,7 +156,7 @@ At every call-to-action point (sign-up, purchase, download, consult), identify t
 
 ## Phase 4 — Image Scout Pipeline
 
-Spawn a separate **Image Scout subagent** with model Gemini Flash or Claude Haiku.
+Spawn a separate **Image Scout subagent** on the cheap tier (the host's `cheap` column in akiflow `references/harness-facts.md` § Model tiers) — scoped strictly to mechanical asset fetch (search, download, basic file/dimension integrity check, resize into `output_dir`, and removal of only its own `"$SCRATCH_DIR/img-<slug>"` scratch folder from the brief's `scratch_dir`), never editing code, article copy, or config files; final editorial visual suitability approval stays with the Mid-tier Article Worker (`agent.A5` capability floor).
 
 ### Step 0 — Resolve `article_arch` before spawning
 
@@ -171,6 +173,7 @@ Check the render path, not just `CLAUDE.md` prose: open the component/template t
   "article_arch": "markdown" | "component",
   "count_needed": <1 hero + N body images, or exactly 1 if article_arch is "component">,
   "output_dir": "<project image directory, e.g. public/images/articles/>",
+  "scratch_dir": "<harness scratchpad path or mktemp -d>",
   "format": "webp"   // or "jpg" per project config
 }
 ```
@@ -201,17 +204,19 @@ Collect 3–5 candidate image URLs.
 ### Step 2 — Download (`curl`)
 
 ```bash
+SCRATCH_DIR="<scratch_dir from brief>"; : "${SCRATCH_DIR:?scratch_dir required}"
+mkdir -p "$SCRATCH_DIR/img-<slug>"
 curl -sSL \
   -A "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36" \
   "<IMAGE_URL>" \
-  -o /tmp/raw-<slug>-<index>.jpg
+  -o "$SCRATCH_DIR/img-<slug>/raw-<index>.jpg"
 ```
 
 The browser User-Agent string is required — many CDNs block requests without it.
 
-### Step 3 — Visual inspection before processing (`view_file`)
+### Step 3 — Mechanical sanity check before processing (`view_file`)
 
-**Mandatory:** call `view_file` on `/tmp/raw-<slug>-<index>.jpg` for every candidate.
+**Mandatory:** call `view_file` on `"$SCRATCH_DIR/img-<slug>/raw-<index>.jpg"` for every candidate to filter out obviously broken downloads (final editorial visual suitability approval stays with the Mid-tier Article Worker in Phase 5).
 
 Reject if any of the following is true:
 - [ ] Wrong subject / wrong product version
@@ -243,18 +248,19 @@ Single-image mode always writes to `public/images/articles/<slug>.<ext>` regardl
 **Option A — `ffmpeg` (recommended, most accurate):**
 
 ```bash
+SCRATCH_DIR="<scratch_dir from brief>"; : "${SCRATCH_DIR:?scratch_dir required}"
 # Hero / OG image — 1200×630 px, 16:9 center crop
-ffmpeg -i /tmp/raw-<slug>-01.jpg \
+ffmpeg -i "$SCRATCH_DIR/img-<slug>/raw-01.jpg" \
   -vf "crop='min(iw,ih*16/9)':'min(ih,iw*9/16)',scale=1200:630:flags=lanczos" \
   -q:v 2 <output_dir>/<slug>-01.webp -y
 
 # Body image — 800 px width, original ratio preserved
-ffmpeg -i /tmp/raw-<slug>-02.jpg \
+ffmpeg -i "$SCRATCH_DIR/img-<slug>/raw-02.jpg" \
   -vf "scale=800:-1:flags=lanczos" \
   -q:v 80 <output_dir>/<slug>-02.webp -y
 
-# Square product image — 800×800 px, center crop (for vstshop-style)
-ffmpeg -i /tmp/raw-<slug>-01.jpg \
+# Square product image — 800×800 px, center crop (for square product cards)
+ffmpeg -i "$SCRATCH_DIR/img-<slug>/raw-01.jpg" \
   -vf "crop='min(iw,ih)':'min(iw,ih)',scale=800:800:flags=lanczos" \
   -q:v 2 <output_dir>/<slug>-01.webp -y
 ```
@@ -262,10 +268,11 @@ ffmpeg -i /tmp/raw-<slug>-01.jpg \
 **Option B — `sips` (macOS native fallback):**
 
 ```bash
+SCRATCH_DIR="<scratch_dir from brief>"; : "${SCRATCH_DIR:?scratch_dir required}"
 # Resize to 1200 px wide first
-sips --resampleWidth 1200 /tmp/raw-<slug>-01.jpg --out /tmp/resized-<slug>-01.jpg
+sips --resampleWidth 1200 "$SCRATCH_DIR/img-<slug>/raw-01.jpg" --out "$SCRATCH_DIR/img-<slug>/resized-01.jpg"
 # Crop 1200×630 from centre
-sips --cropToHeightWidth 630 1200 /tmp/resized-<slug>-01.jpg --out <output_dir>/<slug>-01.jpg
+sips --cropToHeightWidth 630 1200 "$SCRATCH_DIR/img-<slug>/resized-01.jpg" --out <output_dir>/<slug>-01.jpg
 ```
 
 **Size and weight targets:**
@@ -276,9 +283,9 @@ sips --cropToHeightWidth 630 1200 /tmp/resized-<slug>-01.jpg --out <output_dir>/
 | Square product cover | 800 × 800 px | < 120 KB |
 | Body / inline | Width 800 px | < 90 KB |
 
-### Step 6 — Visual inspection after processing (`view_file`)
+### Step 6 — Integrity check after processing (`view_file`)
 
-**Mandatory:** call `view_file` on the output file.
+**Mandatory:** call `view_file` on the output file for basic non-corrupt/dimension verification; final editorial visual suitability approval is owned by the Mid-tier Article Worker in Phase 5.
 
 Confirm:
 - [ ] File opens and displays correctly (not corrupt)
@@ -289,7 +296,8 @@ Confirm:
 ### Step 7 — Cleanup and handoff
 
 ```bash
-rm /tmp/raw-<slug>-*.jpg /tmp/resized-<slug>-*.jpg 2>/dev/null
+SCRATCH_DIR="<scratch_dir from brief>"; : "${SCRATCH_DIR:?scratch_dir required}"
+rm -rf "$SCRATCH_DIR/img-<slug>"
 ```
 
 Return structured result to Article Worker:
@@ -305,7 +313,7 @@ body:  [
 
 ## Phase 5 — Image Embed
 
-Article Worker receives the Image Scout's result. Embed method depends on `article_arch` resolved in Phase 4 Step 0 — never default to markdown syntax without checking.
+Article Worker receives the Image Scout's result and performs final editorial visual suitability approval on the output image(s) before embedding (`agent.A5` capability floor). Embed method depends on `article_arch` resolved in Phase 4 Step 0 — never default to markdown syntax without checking.
 
 **Alt text rules (both paths):**
 - Must contain the focus keyphrase
@@ -343,6 +351,7 @@ Article Worker runs through the full checklist before reporting completion.
 
 ### 6.2 Content quality
 - [ ] No `UNVERIFIED` claim appears in the published text
+- [ ] Time-bound piece (1.2): each fact names its official source URL and verification date, official and community sources are told apart, and the "correct as of the publication date, may change" line is present
 - [ ] No banned openers in any paragraph or FAQ answer
 - [ ] No paragraph exceeds 5 lines
 - [ ] CTA point has an anxiety-answering line
@@ -355,7 +364,7 @@ Article Worker runs through the full checklist before reporting completion.
 - [ ] `article_arch` was resolved from the actual renderer, not assumed
 - [ ] If `markdown`: all body images exist, correct spec, filenames follow slug-index convention (`<slug>-01.webp`, etc.), every `![]()` has a focus-keyphrase alt text ≤ 125 chars
 - [ ] If `component` (single-image mode): exactly one image at `public/images/articles/<slug>.<ext>`, no `![]()` written into any body/paragraph field, the record's `ogImage`/share-image field points to that same file
-- [ ] `/tmp/` scratch files removed
+- [ ] Scratch image directory removed
 
 ### 6.4 SSR / prerender
 - [ ] Article content, meta tags, and schema are present in server-rendered HTML, not deferred to client-side JS
@@ -370,4 +379,4 @@ Source strings, a green build and a passing SEO validator do not show what the r
 
 ## Antigravity / AGY note
 
-AGY has no native subagent spawn mechanism. When running under AGY (CLI or IDE), execute phases 1–6 sequentially in a single session. For Phase 4, open the Image Scout as a separate AGY conversation and paste its output back into the main session. This trades true isolation for sequential clarity — the content quality rules are unchanged.
+Where the host harness lacks an isolated subagent spawn tool, execute phases 1–6 sequentially (or run Image Scout in a separate worker/CLI session per `agent.A5`) — the content quality rules are unchanged.
