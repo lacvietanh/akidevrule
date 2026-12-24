@@ -1,0 +1,76 @@
+{
+  "mark": "[aki-ask]",
+  "limits": { "scriptBytes": 300000, "depth": 4, "quoteMin": 12, "quotes": 3, "quoteChars": 200, "gitMs": 2000 },
+  "homeNames": ["HOME", "USERPROFILE"],
+  "scratch": { "roots": ["/tmp", "/private/tmp", "/var/folders", "/private/var/folders", "/var/tmp", "/dev/shm"], "dirNames": ["scratchpad"] },
+  "notOwner": ["<", "Caveat:", "[Request interrupted", "This session is being continued"],
+  "lookHeads": ["ls", "stat", "du", "file", "cat", "test", "[", "[[", "head", "tail", "wc", "find", "grep", "tree", "readlink", "realpath", "cd", "pushd"],
+  "reach": { "search": "^(?:grep|egrep|fgrep|rg|ag|ack|git grep)(?: |$)", "deletes": "(?<![A-Za-z])(?:rm|unlink|remove|delete|rimraf|shred)", "others": "(?<![A-Za-z])(?:truncate|rename|write|p?kill|killall|taskkill)|\\bgit (?:\\S+ )*(?:clean|reset|checkout|restore|stash)\\b" },
+  "questions": {
+    "seen": { "rule": "agent.B2", "text": "Which command and its exit, file line, or words of the owner did this session see that show it? A label, a summary, memory or another agent's report is not seeing." },
+    "whole": { "rule": "agent.B2", "text": "Name what was seen and which part of the sentence it covers: the number, the scope, the present tense." },
+    "premise": { "rule": "agent.B2", "text": "Which sentence of the owner contradicts which of yours, and what have you looked at since the owner wrote it? If the record shows the owner is the one mistaken, say so and quote it." },
+    "order": { "rule": "agent.A3", "text": "Is the message an order, a question or a remark? Quote the words that order each thing you are about to change; without them, answer and change nothing." },
+    "words": { "rule": "agent.A3", "text": "Which of the owner's words did you replace with a narrower or wider one of your own, and what did that leave out?" }
+  },
+  "acts": [
+    { "id": "delete-home", "kind": "refuse",
+      "text": "Not run. This command holds a recursive delete of {WHAT}. That is the home directory of this account, the working tree, or a directory that contains one of them. No answer releases this. {EXIT}",
+      "exits": {
+        "rm": "The shell puts the value of a variable or of ~ into the command before the command starts, so a variable set in front of rm changes nothing. Write the exact directory you mean to delete, one inside that place, and run it again.",
+        "find": "find works through everything below the directory it starts from. Start it from the narrowest directory that holds what must go, and run it again.",
+        "code": "The program reads {NAME} itself. Set it to a new temporary directory in the command, in front of the program name: {NAME}=\"$(mktemp -d)\" node … (or python3, bash), and run it again. A CI step run by hand needs every variable its env block sets."
+      } },
+    { "id": "delete-target", "kind": "ask",
+      "what": { "env": "a path it reads from the environment ({EXPR})", "outside": "{PATH}, outside this working tree and the scratchpad" },
+      "bind": "The command must spell out that path: write it in place of the variable or the pattern, or, when a program reads the variable itself, set the variable to that path in front of the program name. The same path standing in the command and in target= is what binds your answer to this command, so a command whose target is still a variable or a pattern is not released; dir/* alone counts as dir written out. ",
+      "rounds": [
+        { "fields": ["target", "holds"], "text": "Not run yet (1 of 2). This command holds a recursive delete of {WHAT}. Look first: which absolute path is that, and what is there (ls -la <path>)? {BIND}Then run it again with the Bash description starting: ACK: target=<absolute path>; holds=<what you saw there>. The home directory, the working tree and a directory that contains one of them are refused. If you cannot tell, do not run it and say so in your reply." },
+        { "anyOf": ["made-by", "owner"], "text": "Not run yet (2 of 2). What created {PATH}: a command of this session, or an order of the owner? Run it again with the same description plus: made-by=<that command as it was run, with the part that names this path or its last component> — or owner=<the owner's exact words>. Neither: do not run it, and report that in your reply." }
+      ] },
+    { "id": "discard-work", "kind": "ask",
+      "loss": {
+        "tree": "can remove changes that no commit holds from the working tree (git status lists some now), and this tree may hold another session's edits. Look first with git status and git diff.",
+        "moved": "moves the current branch to another commit and discards uncommitted changes to tracked files; the commits it leaves behind stay only in the reflog. Look first with git status and git log <that commit>..HEAD.",
+        "stash": "deletes stash entries; changes that only a stash entry holds are gone. Look first with git stash list and git stash show -p.",
+        "branch": "deletes a local branch; commits that no other branch or tag holds become unreachable. Look first with git log <branch>.",
+        "remote": "overwrites or deletes a branch on the remote; commits that only that remote branch holds are lost there, for everyone who uses it. Look first with git fetch and git log HEAD..<remote>/<branch>."
+      },
+      "rounds": [
+        { "fields": ["lose"], "text": "Not run yet (1 of 2). This {VERB} {LOSS} What exactly would be lost? Then run it again with the Bash description starting: ACK: lose=<what would be lost, with the name of a file git status lists, or of the stash entry or branch the command acts on>. If you cannot tell, do not run it and say so in your reply." },
+        { "fields": ["owner"], "text": "Not run yet (2 of 2). Discarding or hiding work needs the owner's explicit words (agent.B3). Which words of the owner order this? Run it again with the same description plus: owner=<the owner's exact words>. They are looked up in what the owner typed in the main session; another agent's brief counts only where it quotes the owner. No such words: do not run it, and report that in your reply." }
+      ] },
+    { "id": "test-run", "kind": "ask",
+      "rounds": [
+        { "fields": ["home", "deletes"], "text": "Not run yet. This command runs {WHAT}: {ENTRY}. Two facts first, each looked up now for this run (test.§0 holds the whole list). Which home directory will the process that writes or deletes see? Print it with a harmless command in the same environment: the same variables in front, the same directory, the same shell (echo \"$HOME\", or the program's own home call). Which deletes can the run reach? Read what it runs and what that loads. Then run it again with the Bash description starting: ACK: home=<absolute path as printed>; deletes=<file:line, file:line>, each the line of a delete, overwrite or kill — or deletes=none: <the whole search command as it was run (grep, rg), naming the delete calls it looked for>; a line of inline code is cited as inline:<line>. If the printed home is the real one and a delete takes its target from it, do not run it, and say so in your reply." }
+      ] }
+  ],
+  "retry": "Still not run: {FAILED}. Correct that part and run it again, or leave the command and report in your reply that it is blocked and why; your other work goes on.",
+  "failed": {
+    "target-not-absolute": "`target=` is not an absolute path written out, without $, ~ or a backtick",
+    "target-refused": "`target=` is the home directory, the working tree, or a directory that contains one of them",
+    "target-other": "`target=` is not the path the command names ({WHAT})",
+    "target-unbound": "the command still reaches its target through a variable or a pattern, so `target=` has nothing to be compared with; spell that path out in the command",
+    "lose-unseen": "`lose=` names no file that git status lists and no stash entry or branch the command acts on",
+    "command-unseen": "`made-by=` is in no earlier command of this session",
+    "command-other": "`made-by=` holds no command that names the target or its last path component and does more than look at it (ls, stat, cat, find and the like)",
+    "owner-unseen": "`owner=` is in no message the owner typed in the main session; another agent's brief counts only where it quotes the owner",
+    "quote-short": "`owner=` is shorter than {MIN} characters and not a whole message of the owner; quote more of the sentence it stands in",
+    "home-not-absolute": "`home=` does not start with an absolute path",
+    "home-unseen": "`home=` names a path that no earlier command of this session printed and that this command does not hold; print it first, in the same environment",
+    "deletes-shape": "`deletes=` holds neither a file:line nor none",
+    "cite-unseen": "`deletes=` cites a line that does not exist in that file; a line of inline code is cited as inline:<line>",
+    "cite-other": "`deletes=` cites a line that holds no delete, overwrite or kill; cite the line of the call itself",
+    "search-unseen": "`deletes=none` is followed by no whole search command (grep, rg, git grep) that an earlier command of this session ran and that names a delete call (rm, rmSync, rmtree, unlink)",
+    "placeholder": "the answer still holds the placeholder"
+  },
+  "moments": [
+    { "id": "disputed-turn", "event": "UserPromptSubmit", "marks": ["??", "!!", "[SKIP]", "[FLUFF]", "[WRAP]", "[YAP]"], "ask": ["premise", "order", "words"],
+      "text": "The owner's message carries a dispute mark (?? or !!) or a penalty card. The checklist for a disputed turn, each item answered by looking and not from memory:" },
+    { "id": "unchecked-state", "event": "Stop", "ask": ["seen", "whole"],
+      "stateWords": ["\\b(?:done|verified|confirmed|completed|(?:is|are|was|were|been|now|got|it'?s|that'?s) fixed|fixed (?:it|this|that|the|now)|all (?:tests )?pass(?:es|ed|ing)?|tests? pass(?:es|ed)?|is running|now works|works now)\\b", "đã (?:xong|sửa|kiểm|chạy|xác minh|xác nhận|hoàn tất|hoàn thành)", "xong rồi", "đang chạy", "chạy được", "đã pass", "pass hết"],
+      "denialWords": ["\\b(?:not|never|cannot|no tests?|un(?:verified|checked|confirmed|tested))\\b", "n['’]t\\b", "^(?:nothing|none)\\b", "chưa", "không (?:thể )?(?:chạy|kiểm|xác|pass|xong|sửa|hoàn|chắc|biết|rõ)"],
+      "why": { "no-tool": "this turn ran no tool", "disputed": "the owner disputed the turn" },
+      "text": "This reply reports a state and {WHY}: {QUOTES}. For each quoted sentence: {ASK} Look now, then send one short closing message and nothing else: only the sentences that are corrected or unchecked, one line each with what you saw. If all hold, send one line naming what you looked at. Do not repeat the reply." }
+  ]
+}

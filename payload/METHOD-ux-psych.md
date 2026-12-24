@@ -60,7 +60,7 @@ For each material change, name the smallest observable behavioral signal that wo
 
 ## D. Done gate — interaction & exits, before interactive UI work is reported done
 
-Yes/no checks on user-facing controls, overlays, keyboard/ARIA semantics, and feedback. Applies when the edit adds, removes, or changes interactive controls, overlays, forms, zones, warnings, confirmations, accessibility semantics, or action feedback — skip this group (`N/A`) only when both user interaction and accessibility semantics remain unchanged. Visual/layout/focus-ring checks live in `ui.D`.
+Checks on user-facing controls, overlays, keyboard/ARIA semantics, and feedback, each answered by what was looked at (the handler, element or attribute at `file:line`, or the key pressed and what happened), never by "yes" (`proportion.B3`). Applies when the edit adds, removes, or changes interactive controls, overlays, forms, zones, warnings, confirmations, accessibility semantics, or action feedback — skip this group (`N/A`) only when both user interaction and accessibility semantics remain unchanged. Visual/layout/focus-ring checks live in `ui.D`.
 
 ### D1. One purpose per zone, one meaning per control
 A zone serves one purpose and holds one primary action; controls of another purpose (account against content) sit in a visibly separate zone. An icon never borrows a familiar meaning for a different act (upload is not share); where the icon alone is ambiguous the control carries a verb label.

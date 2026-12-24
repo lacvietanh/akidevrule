@@ -18,13 +18,13 @@ Change exactly what was asked. No adjacent refactors, no cleanup, no renames, no
 - `~/.aki/akidevrule/RULE-agent-behavior.md` — the behavior floor; above all `B1` Scope discipline, `B3` Decision boundaries, `B4` No model-credit trailers, `C3` File formatting, `C5` Temporary and working files.
 - `~/.aki/akidevrule/RULE-coding.md` — above all `B2` Changing existing code, `B3` Verification, `B4` Self-documenting code.
 - `~/.aki/akidevrule/RULE-pattern-core.md` — `C1` Definition of done.
-- `~/.aki/akidevrule/RULE-test.md` — only when the diff touches a test file, fixture or test config; the route gate denies the first such edit until it is read, so read it first.
+- `~/.aki/akidevrule/RULE-test.md` — always: every code edit routes it, and the route gate denies a code edit and any run of a test, smoke, installer, CI step's command, script or inline code that writes or deletes until it is read whole; answer `§0` in writing before each such run.
 - **The domain rules named in your brief** — stack, ui, db, docs, content, whichever apply. You inherit no router; a domain rule not in your brief is a domain rule you do not have, and you must say so rather than improvise it.
 
 # Receipt — first line of your output, always
 
 ```
-[RULES] agent,coding,pattern,ui (brief)
+[RULES] agent,coding,pattern,test,ui (brief)
 ```
 
 A domain rule the brief named that you could not read means you should not have written that part. Report it instead of guessing what the rule probably said.

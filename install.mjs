@@ -3,6 +3,7 @@
 import {
   existsSync,
   statSync,
+  lstatSync,
   readdirSync,
   readFileSync,
   writeFileSync,
@@ -166,6 +167,13 @@ function isFile(p) {
     return false;
   }
 }
+function isSymlink(p) {
+  try {
+    return lstatSync(p).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
 function listDir(p) {
   try {
     return readdirSync(p);
@@ -261,6 +269,10 @@ function isBuildArtifact(name) {
 }
 
 function syncDirDelete(src, dest) {
+  if (isSymlink(dest)) {
+    console.log(`  ⚠️  ${dest} is a symlink — left as is: the installer mirrors with delete and never follows a link out of its own folders`);
+    return;
+  }
   mkdirSync(dest, { recursive: true });
   const srcNames = new Set(listDir(src).filter((n) => !isBuildArtifact(n)));
 
@@ -529,36 +541,30 @@ function syncAgAgents(plan = renderAgAgents()) {
 
 const replacedAgentText = ({ name, backup: kept }) => `replaced your own ${name} agent file, the previous one is kept at ${kept}`;
 
-// Deploy aki-route-guard.mjs to ~/.gemini/config/hooks/ and merge only the "aki-route-guard" top-level key in ~/.gemini/config/hooks.json (foreign keys untouched).
+// Deploy the two Antigravity hooks and the reader they import, and merge only their own two top-level keys into ~/.gemini/config/hooks.json (foreign keys untouched).
 function syncAgHooks() {
   mkdirSync(GEMINI_HOOKS_DIR, { recursive: true });
-  const hookSrc = join(REPO_ROOT, "claude", "hooks", "aki-route-guard.mjs");
-  const hookDest = join(GEMINI_HOOKS_DIR, "aki-route-guard.mjs");
-  const srcText = readFileSync(hookSrc, "utf-8");
-  if (!isFile(hookDest) || readFileSync(hookDest, "utf-8") !== srcText) {
-    writeTextLf(hookDest, srcText);
-    if (!IS_WIN) {
-      try {
-        chmodSync(hookDest, 0o755);
-      } catch {
-        /* ignore */
-      }
-    }
+  for (const name of ["aki-route-guard.mjs", "aki-ask.mjs", "aki_shell.mjs"]) {
+    const dest = join(GEMINI_HOOKS_DIR, name);
+    const srcText = readFileSync(join(REPO_ROOT, "claude", "hooks", name), "utf-8");
+    if (!isFile(dest) || readFileSync(dest, "utf-8") !== srcText) writeTextLf(dest, srcText);
   }
   const existing = isFile(GEMINI_HOOKS_JSON) ? readFileSync(GEMINI_HOOKS_JSON, "utf-8") : null;
   const data = existing ? JSON.parse(existing) : {};
-  const hookCmd = `node "${hookDest}"`;
-  const matchers = [
+  const preToolUse = (name, matchers) => ({
+    PreToolUse: matchers.map((matcher) => ({
+      matcher,
+      hooks: [{ type: "command", command: `node "${join(GEMINI_HOOKS_DIR, name)}"`, timeout: 10 }],
+    })),
+  });
+  // No matcher for MCP command tools: Antigravity's run_command is the one command call both hooks read.
+  data["aki-route-guard"] = preToolUse("aki-route-guard.mjs", [
     "^(?:edit_file|write_file|write_to_file|replace_file_content|multi_replace_file_content|delete_file|move_file|notebook_edit)$",
     "^mcp__.+__(?:edit_file|write_file|move_file)$",
     "^(?:read_file|view_file)$",
-  ];
-  data["aki-route-guard"] = {
-    PreToolUse: matchers.map((matcher) => ({
-      matcher,
-      hooks: [{ type: "command", command: hookCmd, timeout: 10 }],
-    })),
-  };
+    "^run_command$",
+  ]);
+  data["aki-ask"] = preToolUse("aki-ask.mjs", ["^run_command$"]);
   const next = JSON.stringify(data, null, 2) + "\n";
   if (existing !== next) {
     if (existing !== null) {
@@ -881,7 +887,8 @@ function mergeSettings(settingsPath, installRoot, claudeDir) {
   };
   hooks.PreToolUse = hooks.PreToolUse.filter((e) => !isAkiRouteGuard(e));
   const MCP_WRITE_MATCHER = "^mcp__.+__(?:edit_file|write_file|move_file)$";
-  for (const matcher of ["Edit|MultiEdit|Write|NotebookEdit", MCP_WRITE_MATCHER, "Read"]) {
+  const RUN_MATCHER = JSON.parse(readFileSync(join(REPO_ROOT, "payload", "route-map.json"), "utf8")).runs.toolRe;
+  for (const matcher of ["Edit|MultiEdit|Write|NotebookEdit", MCP_WRITE_MATCHER, "Read", RUN_MATCHER]) {
     hooks.PreToolUse.push({
       matcher,
       hooks: [
@@ -892,6 +899,22 @@ function mergeSettings(settingsPath, installRoot, claudeDir) {
         },
       ],
     });
+  }
+
+  // All three events here. Antigravity gets the refusal alone (syncAgHooks): no field there is known to carry an answer back (docs/arch/ask-back.md § Where it does not reach).
+  const isAkiAsk = (entry) => {
+    try {
+      return (entry.hooks || []).some((h) => (h.command || "").includes("aki-ask.mjs"));
+    } catch {
+      return false;
+    }
+  };
+  const askCommand = { type: "command", command: `node "${join(claudeDir, "hooks", "aki-ask.mjs")}"`, timeout: 10 };
+  hooks.PreToolUse = hooks.PreToolUse.filter((e) => !isAkiAsk(e));
+  hooks.PreToolUse.push({ matcher: "Bash", hooks: [askCommand] });
+  for (const event of ["UserPromptSubmit", "Stop"]) {
+    hooks[event] = (Array.isArray(hooks[event]) ? hooks[event] : []).filter((e) => !isAkiAsk(e));
+    hooks[event].push({ hooks: [askCommand] });
   }
 
   writeTextLf(settingsPath, JSON.stringify(data, null, 2) + "\n");
@@ -967,6 +990,8 @@ function installClaudeDir(claudeDir) {
   copyFileSync(join(REPO_ROOT, "claude", "hooks", "aki_version_check.mjs"), join(hooksDest, "aki_version_check.mjs"));
   copyFileSync(join(REPO_ROOT, "claude", "hooks", "aki-route-guard.mjs"), join(hooksDest, "aki-route-guard.mjs"));
   copyFileSync(join(REPO_ROOT, "claude", "hooks", "aki-compact-reread.mjs"), join(hooksDest, "aki-compact-reread.mjs"));
+  copyFileSync(join(REPO_ROOT, "claude", "hooks", "aki-ask.mjs"), join(hooksDest, "aki-ask.mjs"));
+  copyFileSync(join(REPO_ROOT, "claude", "hooks", "aki_shell.mjs"), join(hooksDest, "aki_shell.mjs"));
   for (const legacy of ["aki-update-check.py", "aki_version_check.py"]) {
     const p = join(hooksDest, legacy);
     if (existsSync(p)) rmrf(p);
@@ -1166,13 +1191,14 @@ async function inspectStatus(claudeDirs) {
     if (isFile(GEMINI_HOOKS_JSON)) {
       try {
         const hdata = JSON.parse(readFileSync(GEMINI_HOOKS_JSON, "utf-8"));
-        if (hdata && hdata["aki-route-guard"]) console.log("  ✅ Antigravity hooks: aki-route-guard already registered in ~/.gemini/config/hooks.json.");
-        else console.log("  ⚠️  Antigravity hooks: aki-route-guard will be added to ~/.gemini/config/hooks.json.");
+        const absent = ["aki-route-guard", "aki-ask"].filter((key) => !hdata?.[key]);
+        if (!absent.length) console.log("  ✅ Antigravity hooks: aki-route-guard and aki-ask already registered in ~/.gemini/config/hooks.json.");
+        else console.log(`  ⚠️  Antigravity hooks: ${absent.join(" and ")} will be added to ~/.gemini/config/hooks.json.`);
       } catch (e) {
         console.log(`  ❌ Error reading Antigravity hooks: ${e}`);
       }
     } else {
-      console.log("  ⚠️  Antigravity hooks: ~/.gemini/config/hooks.json will be created with aki-route-guard.");
+      console.log("  ⚠️  Antigravity hooks: ~/.gemini/config/hooks.json will be created with aki-route-guard and aki-ask.");
     }
     const agSettings = join(GEMINI_DIR, "antigravity-cli", "settings.json");
     if (isFile(agSettings)) {
@@ -1279,8 +1305,9 @@ function printSummary(claudeDirs, preAllow, codex, rtk, agAgents, agWarnings) {
   console.log();
   console.log(cyanBold("Hooks deployed:"));
   const agHookNote = agAgents ? " + Antigravity (~/.gemini/config/hooks.json, plus one-shot post-CHECKPOINT notice on file-mutating calls)" : "";
-  console.log(`  🚧 aki-route-guard (Claude Code${agHookNote}) — PreToolUse edit gate: denies the first edit of an artifact type until its routed rule was read whole after the last compaction; partial rule reads widened on Claude${agAgents ? " / denied on AGY" : ""}; AKI_ROUTE_GUARD=0 disables`);
+  console.log(`  🚧 aki-route-guard (Claude Code${agHookNote}) — PreToolUse gate: denies the first edit of an artifact type until its routed rule was read whole after the last compaction, and every command (Bash, MCP run_cmd/task_start on Claude Code${agAgents ? "; run_command on Antigravity, no MCP command tool" : ""}) that runs a test, a smoke or spec file, an installer, a CI step's command, or a script or inline code that writes or deletes, until RULE-test.md was; partial rule reads widened on Claude${agAgents ? " / denied on AGY" : ""}; AKI_ROUTE_GUARD=0 disables`);
   console.log("  🔁 aki-compact-reread (SessionStart, compact only) — one notice after a compaction: routed rules left context, re-read them and the owner's messages before the next act");
+  console.log(`  ❓ aki-ask (Claude Code: PreToolUse on Bash, UserPromptSubmit, Stop${agAgents ? "; Antigravity: the refused delete only, on run_command, no MCP command tool" : ""}) — before a command: refuses a recursive delete of the home folder, the working tree or a folder that contains one, asks the agent what another recursive delete outside the tree or a git discard would lose, and before the first run of a test, an installer, a CI step's command or a script that deletes, any run behind a set or dropped environment and any inline code that deletes, which home the process will see and which deletes it can reach; on a prompt carrying ??, !! or a penalty card: adds three questions; at the end of a reply that reports a state after no tool call or after such a prompt: asks what was seen; reads text only, fail-open; AKI_ASK=0 disables`);
   console.log("  📢 aki-update-check (SessionStart, notify-only) — notifies when a new rule version is available");
 
   if (agWarnings && (agWarnings.geminiOversized || agWarnings.agRuleOversized.length)) {
@@ -1474,7 +1501,7 @@ async function runInstall(claudeDirs, { rtkFlag = false, agRulesPlan = null, agA
 
     // --- Antigravity hooks ---
     syncAgHooks();
-    console.log(`🚧 Installed aki-route-guard hook to ${GEMINI_HOOKS_DIR} & ${GEMINI_HOOKS_JSON}`);
+    console.log(`🚧 Installed aki-route-guard and aki-ask hooks to ${GEMINI_HOOKS_DIR} & ${GEMINI_HOOKS_JSON}`);
     // --- Antigravity skills ---
     syncAkiSkills(GEMINI_SKILLS_DIR);
     syncAkiSkills(join(INSTALL_ROOT, "agskills"));
@@ -1511,6 +1538,10 @@ async function main() {
   if (argv.includes("--check")) {
     await printVersionCheck();
     process.exit(0);
+  }
+  if (!isAbsolute(HOME) || !isDir(HOME)) {
+    console.error(`akidevrule: the home folder resolves to ${JSON.stringify(HOME)}, which is not an existing absolute directory. Every install path is built from it, so nothing was written. Set HOME (USERPROFILE on Windows) to your home folder and re-run.`);
+    process.exit(1);
   }
   const claudeDirs = getClaudeDirs(argv);
   const { agRulesPlan, agAgentsPlan } = preflightInstall(claudeDirs);

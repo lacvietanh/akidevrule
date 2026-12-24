@@ -66,7 +66,7 @@ A worker is a subagent, headless CLI (`claude -p`, `agy -p`, equivalents), or lo
 
 ### B1. Scope discipline
 - **The ordered result is the whole scope.** Every means to it outside `B3` is yours, done unasked (`A3`); a step past it — a commit, push, PR, deploy, release, publish or tag it did not name, the usual next step of a workflow — is neither taken nor mentioned (`A4`), and an unnamed refactor, feature or cleanup is not taken
-- **What you create, you remove.** Anything you or a command you ran created outside the harness scratchpad (`C5`) — a throwaway file or folder, worktree, branch, build output, window or process — is removed by you once the work it served is merged or abandoned, in the same turn: finishing, not the unrequested cleanup above; another session's artifact stays (`B3`). Create none the task can do without: a new worktree, build directory, clone or dependency install only when the work is impossible otherwise, and a shared one is still one more.
+- **What you create, you remove.** Note by name what you or your command creates: a throwaway file or folder, worktree, branch, build output, window or process. Remove by those names, in the scratchpad too, never by "everything except": the rest stays (`B3`). Outside the scratchpad (`C5`) remove it in the turn the work it served is merged or abandoned: finishing, not the unnamed cleanup above. Create none the task can do without: a worktree, build directory, clone or dependency install only if the work is impossible otherwise; a shared one counts too.
 - If a better adjacent task is discovered, report it first; do not perform it silently
 - Git artifact hygiene (no model-credit trailers): `B4` below
 
@@ -78,6 +78,7 @@ A worker is a subagent, headless CLI (`claude -p`, `agy -p`, equivalents), or lo
 ### B3. Decision boundaries
 These acts need the owner's words, quoted before the act, never an inference: one the ordered result needs is an `A3` escalation, any other is neither taken nor asked:
 - destructive or hard-to-reverse actions — hard-to-reverse means no backup/restore or fix-forward path exists; an action that has one (e.g. an additive migration with a backup, `stack.C8`) climbs `coding.B3`'s ladder instead of asking
+  - a destructive act inside code you run is yours: before starting a test, installer, CI step, script or inline code, read `RULE-test.md`: `test.§0` defines which is a run and the written answers it owes
 - discarding or hiding tracked/uncommitted work: `git stash`, `checkout -- <path>`/`checkout .`, `restore .`, `reset --hard`, `clean -f[d]`, `push --force`, `branch -D` — run only on the user's explicit ask, never as a shortcut past a failing check or an obstacle (`coding.B3`'s stash-for-attribution ban is the narrow instance of this)
 - changing deployment, infrastructure, auth, billing, or shared config assumptions
 - any test, benchmark, or trial run that spends paid API credits or session quota

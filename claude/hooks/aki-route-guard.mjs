@@ -12,7 +12,7 @@ const GEMINI_RULES_DIR = join(GEMINI_DIR, "config", "rules");
 const GEMINI_SKILLS_DIR = join(GEMINI_DIR, "config", "skills");
 const MARK = "aki-route-guard";
 const COMPACT = "compact_boundary";
-const MAX_DENIALS_PER_RULE = 3; // a detection bug must never lock a session; after this many denials in one compaction segment the rule is treated as read
+const MAX_DENIALS_PER_RULE = 3; // a detection bug must never lock a session; after this many denials in one compaction segment the rule is treated as read for an edit, never for a run: a repeated command would pass unread, so a run is told the second reader (a whole cat) instead
 const MAX_WIDEN_BYTES = 60000; // Claude Read refuses files over ~25k tokens; above this a partial read is the only possible one
 const MAX_AGY_READ_BYTES = 46080; // Antigravity read_file chunk cap; files above this require ByteOffset continuation
 const AGY_EDIT_TOOLS = new Set(["edit_file", "write_file", "write_to_file", "replace_file_content", "multi_replace_file_content", "notebook_edit"]);
@@ -210,7 +210,7 @@ function scanShellCommand(cmd, wanted, onRead, onPartial) {
   for (const r of wanted) {
     const name = r.replace(/\./g, "\\.");
     const ruleRef = `(?:^|[\\s"'=])(?:(?:~|"?\\$(?:HOME|\\{HOME\\})"?)/\\.aki/akidevrule|${ruleDirNorm})/${name}(?=$|[\\s"'|;&)])`;
-    for (const m of cmd.matchAll(new RegExp(`(?:^|[;&|(\\n])\\s*(?:cat|bat|less)\\s[^|;&\\n]*?${ruleRef}[^|;&\\n]*(\\|(?!\\|))?`, "g"))) {
+    for (const m of cmd.matchAll(new RegExp(`(?:^|[;&|(\\n])\\s*(?:cat|bat|less)(?=\\s)[^|;&\\n]*?${ruleRef}[^|;&\\n]*(\\|(?!\\|))?`, "g"))) {
       if (m[1]) onPartial(r);
       else onRead(r);
     }
@@ -488,13 +488,14 @@ function lineCount(rule) {
   return lineCountByPath(join(RULE_DIR, rule));
 }
 
-function buildDenyReason(missing, partial, label, readToolName) {
+function buildDenyReason(missing, partial, label, readToolName, run = null) {
   const files = missing.map((r) => `~/.aki/akidevrule/${r}`).join(" and ");
-  return `[${MARK}] Editing ${label} is gated on rule files not read since the last compaction of this session: ${missing.join(", ")}. Read ${files} in full with the ${readToolName} tool, add them to the [RULES] receipt, then retry this edit.${missing.some((r) => partial.has(r)) ? " A partial read (limit/offset/StartLine/EndLine) or a head/sed/tail print does not count — read the whole file." : ""}`;
+  const repeated = run && missing.some((r) => (run.denials.get(r) || 0) >= MAX_DENIALS_PER_RULE) ? ` Repeating the command never releases a run. If a whole ${readToolName} is not being counted, print the file whole in a command of its own: ${missing.map((r) => `cat ~/.aki/akidevrule/${r}`).join("; ")}` : "";
+  return `[${MARK}] ${run ? "Running" : "Editing"} ${label} is gated on rule files not read since the last compaction of this session: ${missing.join(", ")}. Read ${files} in full with the ${readToolName} tool, add them to the [RULES] receipt, then retry this ${run ? "command" : "edit"}.${missing.some((r) => partial.has(r)) ? " A partial read (limit/offset/StartLine/EndLine) or a head/sed/tail print does not count — read the whole file." : ""}${repeated}`;
 }
 
-function deny(missing, partial, label) {
-  const reason = buildDenyReason(missing, partial, label, "Read");
+function deny(missing, partial, label, run = null) {
+  const reason = buildDenyReason(missing, partial, label, "Read", run);
   process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason } }) + "\n");
   process.exit(0);
 }
@@ -531,8 +532,24 @@ function widenRuleRead(ti) {
   process.exit(0);
 }
 
-/** Antigravity PreToolUse adapter: partial rule-read guard, one-shot post-CHECKPOINT notice (agent.B7), and route-map edit gate. */
-function handleAgy(input) {
+/** Antigravity run gate: a `run_command` that holds a run is denied until the run rules were read whole since the last CHECKPOINT. No count of denials releases it, and the one-shot post-CHECKPOINT notice stays with file changes. */
+async function gateAgyRun(input) {
+  const { agyCommand } = await import("./aki_shell.mjs");
+  const call = agyCommand(input);
+  const map = loadMap();
+  if (!call || !map?.runs || !input.transcriptPath) allow();
+  const run = await runOf(map.runs, call.command, call.cwd, false);
+  if (!run) allow();
+  const { alwaysOn } = loadAgNativeRules();
+  const gated = map.runs.rules.filter((r) => existsSync(join(RULE_DIR, r)) && !alwaysOn.has(r));
+  const { read, partial, denials, unreadable } = scanAgyTranscript(input.transcriptPath, gated, null, call.cwd);
+  const missing = gated.filter((r) => !read.has(r));
+  if (unreadable || missing.length === 0) allow();
+  denyAgy(buildDenyReason(missing, partial, run.label, "view_file", { denials }));
+}
+
+/** Antigravity PreToolUse adapter: partial rule-read guard, run gate, one-shot post-CHECKPOINT notice (agent.B7), and route-map edit gate. */
+async function handleAgy(input) {
   const tc = input.toolCall || {};
   const toolName = String(tc.name || "");
   const args = tc.args || {};
@@ -553,6 +570,7 @@ function handleAgy(input) {
     const displayTarget = rawTarget.includes(denyKey) ? rawTarget : `${rawTarget} (${denyKey})`;
     denyAgy(`[${MARK}] Rule files must be read whole: call ${toolName} on ${displayTarget} without StartLine/EndLine/ByteOffset.`);
   }
+  if (toolName === "run_command") await gateAgyRun(input);
   if (!AGY_STATE_TOOLS.has(toolName) && !MCP_WRITE_RE.test(toolName)) allow();
   if (!input.transcriptPath) allow();
   const paths = [...new Set([args.Path, args.TargetFile, args.AbsolutePath, args.file_path, args.path, args.notebook_path, args.source, args.destination].map(unquote).filter(Boolean))];
@@ -585,23 +603,32 @@ function handleAgy(input) {
   denyAgy(buildDenyReason(missing, partial, gatedPaths.map((fp) => basename(normPath(fp))).join(", "), "read_file"));
 }
 
-function main() {
+/** The first run a command holds, as `runs` of the route map defines one; null when it holds none. No file of an MCP command is read: it may lie on another machine. */
+async function runOf(runs, command, cwd, remote) {
+  const { runReader } = await import("./aki_shell.mjs");
+  const run = runReader(runs, cwd, { remote })(command)[0];
+  return run ? { label: `${runs.labels[run.kind]} (${[...run.entry].slice(0, 80).join("")})` } : null;
+}
+
+async function main() {
   if (process.env.AKI_ROUTE_GUARD === "0") allow();
   const input = JSON.parse(readFileSync(0, "utf8"));
   if (input.toolCall) {
-    handleAgy(input);
+    await handleAgy(input);
     return;
   }
   const ti = input.tool_input || {};
   const isMcp = String(input.tool_name || "").startsWith("mcp__");
   if (input.tool_name === "Read") widenRuleRead(ti);
-  const paths = [...new Set([ti.file_path, ti.notebook_path, ti.path, ti.source, ti.destination].filter(Boolean))];
-  if (paths.length === 0 || !input.transcript_path) allow();
   const map = loadMap();
-  if (!map) allow();
+  if (!map || !input.transcript_path) allow();
+  const commandTool = Boolean(map.runs && new RegExp(map.runs.toolRe).test(String(input.tool_name)));
+  const run = commandTool && typeof ti.command === "string" ? await runOf(map.runs, ti.command, input.cwd || process.cwd(), isMcp) : null;
+  if (commandTool && !run) allow();
+  const paths = run ? [] : [...new Set([ti.file_path, ti.notebook_path, ti.path, ti.source, ti.destination].filter(Boolean))];
   const gatedPaths = paths.filter((fp) => !isUngatedPath(map, fp, input.cwd, isMcp, false));
-  if (gatedPaths.length === 0) allow();
-  const wantedSet = new Set();
+  if (!run && gatedPaths.length === 0) allow();
+  const wantedSet = new Set(run ? map.runs.rules.filter((r) => existsSync(join(RULE_DIR, r))) : []);
   for (const fp of gatedPaths) {
     for (const r of routesFor(map, fp, input.cwd)) {
       if (existsSync(join(RULE_DIR, r))) wantedSet.add(r);
@@ -612,13 +639,13 @@ function main() {
   if (gated.length === 0) allow();
   const { read, partial, denials, unreadable } = scanTranscript(transcriptFor(input), gated, input.cwd);
   if (unreadable) allow();
-  const missing = gated.filter((r) => !read.has(r) && (denials.get(r) || 0) < MAX_DENIALS_PER_RULE);
+  const missing = gated.filter((r) => !read.has(r) && (run || (denials.get(r) || 0) < MAX_DENIALS_PER_RULE));
   if (missing.length === 0) allow();
-  deny(missing, partial, gatedPaths.map((fp) => basename(normPath(fp))).join(", "));
+  deny(missing, partial, run ? run.label : gatedPaths.map((fp) => basename(normPath(fp))).join(", "), run && { denials });
 }
 
 try {
-  main();
+  await main();
 } catch {
   allow();
 }

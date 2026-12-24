@@ -1,7 +1,8 @@
 {
   "routes": [
     { "rules": ["RULE-test.md"], "nameRe": "\\.(test|spec)\\.(?!md$)[a-z0-9]+$|_test\\.(?!md$)[a-z0-9]+$|^test[-_].*\\.(js|mjs|cjs|ts|mts|cts|py|sh|ps1)$|^conftest\\.py$", "dirRe": "(^|/)(test|tests|__tests__|spec)/", "dirSkipExt": ["md"] },
-    { "rules": ["RULE-coding.md", "RULE-pattern-core.md", "METHOD-deep-think.md"], "ext": ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs", "vue", "svelte", "html", "htm", "rs", "py", "go", "rb", "php", "java", "kt", "swift", "c", "cc", "cpp", "h", "hpp", "cs", "sh", "bash", "zsh", "ps1", "sql", "css", "scss", "lua", "dart"] },
+    { "rules": ["RULE-test.md", "RULE-release.md"], "dirRe": "/\\.github/workflows/[^/]+\\.ya?ml$" },
+    { "rules": ["RULE-coding.md", "RULE-pattern-core.md", "RULE-test.md", "METHOD-deep-think.md"], "ext": ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs", "vue", "svelte", "html", "htm", "rs", "py", "go", "rb", "php", "java", "kt", "swift", "c", "cc", "cpp", "h", "hpp", "cs", "sh", "bash", "zsh", "ps1", "sql", "css", "scss", "lua", "dart"] },
     { "rules": ["RULE-docs.md"], "ext": ["md"] },
     { "rules": ["RULE-release.md"], "name": ["CHANGELOG.md"] },
     { "rules": ["RULE-release.md", "RULE-content-write.md"], "name": ["releases.json"] },
@@ -12,5 +13,39 @@
     { "rules": ["RULE-stack-tauri.md"], "ext": ["rs"], "name": ["tauri.conf.json"], "dirRe": "/src-tauri/" },
     { "rules": ["RULE-stack-akiNuxtCf.md"], "ext": ["vue", "ts"], "projectHas": ["nuxt.config.ts", "nuxt.config.js", "nuxt.config.mjs"] }
   ],
-  "ungated": { "segments": ["/.aki/"], "prefixes": ["/tmp/"], "dirs": ["scratchpad"] }
+  "ungated": { "segments": ["/.aki/"], "prefixes": ["/tmp/"], "dirs": ["scratchpad"] },
+  "runs": {
+    "rules": ["RULE-test.md"],
+    "toolRe": "^(?:Bash|mcp__.+__(?:run_cmd|task_start))$",
+    "labels": { "test": "a test", "installer": "an installer", "ci": "a CI step's command", "inline-writes": "inline code that writes", "inline-deletes": "inline code that deletes", "script-writes": "a script that writes", "script-deletes": "a script that deletes", "script-unread": "a script that could not be read" },
+    "commands": [
+      "^{PACKAGE}(?: run(?: -\\S+(?: [^-\\s]\\S*)??)*)? (?:test|t|e2e|smoke|spec)(?:[:\\s-]|$)",
+      "^(?:vitest|jest|mocha|ava|tap|playwright|cypress|pytest|tox|nox|rspec|phpunit|ctest|bats|karma|jasmine)(?:\\s|$)",
+      "^node (?:\\S+ )*--test(?:[\\s=]|$)",
+      "^python3? -m (?:pytest|unittest|tox|nox)(?:\\s|$)",
+      "^(?:deno|go|dotnet|swift|mix|flutter|dart|zig) test(?:\\s|$)",
+      "^cargo (?:test|nextest)(?:\\s|$)",
+      "^(?:make|just|rake|gradle|gradlew|mvn) (?:\\S+ )*(?:test|check|verify)(?:\\s|$)"
+    ],
+    "files": [
+      { "kind": "test", "re": "(?:^|/)(?:test|tests|__tests__|spec|specs|e2e|smoke)/|(?:^|[-_./])(?:test|spec|smoke|e2e)s?[-_.][^/]*$" },
+      { "kind": "installer", "re": "(?:^|/)(?:un)?install(?:[-_.][^/]*)?$" }
+    ],
+    "toolTest": "^[\\w./@+-]+ test(?:\\s|$)",
+    "packageLead": "(?:npm|pnpm|yarn|bun)(?: -\\S+(?: [^-\\s]\\S*)??| workspaces? \\S+)*",
+    "packageRun": "^{PACKAGE} run (?:-\\S+ )*([^-\\s]\\S*)",
+    "starters": { "find": "(?:^| )-(?:exec|execdir|ok|okdir)(?= )", "git": "^(?:\\S+ )*?(?:bisect run|submodule foreach(?: --recursive)?|rebase (?:\\S+ )*?(?:-x|--exec))(?= )" },
+    "depth": 4,
+    "scriptBytes": 300000,
+    "readers": "^(?:grep|egrep|fgrep|rg|ag|find|fd|which|whereis|type|man|head|tail|less|wc|sort|sed|awk|jq|diff|file|stat|du|tree|git|gh|ps|pgrep|pkill|kill|killall)(?:\\s|$)|^command -[vV](?:\\s|$)|^(?:npm|pnpm|yarn|bun|pip3?|uv|brew|apt|apt-get|cargo|gem|nvm|fnm|volta) (?:-\\S+ )*(?:install|i|add|remove|uninstall|update|upgrade|use|ls|list|info|view|show|why|outdated)(?:\\s|$)|^\\S+ (?:--version|--help)$",
+    "workflows": ".github/workflows",
+    "quiet": ["echo", "printf", "cd", "ls", "cat", "pwd", "true", "set", "export", "exit", "test", "[", "[["],
+    "envWords": ["env", "export", "unset"],
+    "envNames": "^(?:HOME|USERPROFILE|TMPDIR|TMP|TEMP|XDG_\\w+|APPDATA|LOCALAPPDATA|PATH)$",
+    "inline": {
+      "js": { "writes": "\\b(?:writeFile|appendFile|createWriteStream|mkdir|mkdtemp|rename|copyFile|cp|symlink|truncate|chmod|chown)(?:Sync)?\\s*\\(", "deletes": "\\b(?:rm|rmdir|unlink|rimraf|emptyDir)(?:Sync)?\\s*\\(" },
+      "py": { "writes": "(?<!std(?:out|err))\\.(?:write|write_text|write_bytes|writelines|makedirs|mkdir|mkdtemp|rename|renames|symlink|symlink_to|truncate|chmod|touch)\\(|\\bos\\.replace\\(|\\bshutil\\.(?:copy\\w*|move|chown|make_archive|unpack_archive)\\(|\\bopen\\([^)\\n]*,\\s*(?:mode\\s*=\\s*)?['\"][wax]", "deletes": "\\b(?:rmtree|unlink|rmdir|removedirs)\\(|\\bos\\.remove\\(" },
+      "sh": { "writes": "(?:^|[\\s;&|(])(?:mv|cp|tee|touch|mkdir|dd|ln|truncate|chmod|chown|install)\\s|\\bsed -i|(?<![0-9&])>(?!&|\\s*/dev/(?:null|tcp/|udp/))", "deletes": "(?:^|[\\s;&|(])(?:rm|rmdir|unlink|shred)\\s|\\s-delete\\b" }
+    }
+  }
 }
