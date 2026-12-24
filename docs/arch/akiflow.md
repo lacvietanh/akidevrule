@@ -1,6 +1,6 @@
 # Architecture — akiflow, a lead-coordinated agent council
 
-> updated 2026-12-20 · v3.9.0
+> updated 2026-12-23 · v3.9.0
 
 `/akiflow` is the multi-agent skill in this baseline. This document records *why* it is shaped the way it is: the failure it targets, the harness facts that constrain the design, and the boundaries that must not be blurred by later edits. The runnable contract lives in `skills/akiflow/SKILL.md`; this document is the reasoning behind it and the reference for anyone reading the repo.
 
@@ -278,7 +278,7 @@ What replaced it is a layer, not a paragraph. **A seat had been convened by job 
 | `aki-judge` | Read, Grep, Glob | the one standard named at spawn (`pattern`, `proportion`, `ux`, `db`, …) | the four previously separate judgment seats differed by exactly one parameter, so they are one file |
 | `aki-conduct` | + Bash | the corpus itself; `scythe.py` is one of its tools | different tools, and a different target — it judges the process, not the output |
 | `aki-challenger` | Read, Grep, Glob | attacks a plan before it is built and a result before it closes; returns `PASS` / `PASS WITH CONDITIONS` / `FAIL` | its defining property is what it is **not** given (the lead's reasoning) — a mechanism, not a mandate |
-| `aki-maker` | Read, Edit, Write, Bash | `coding` + `pattern` + domain | the only agent permitted to write |
+| `aki-maker` | Read, Edit, Write, Bash | `coding` + `pattern` + `test` + domain | the only agent permitted to write |
 
 Three properties stop being prose. **Read-only becomes mechanical** — `tools:` simply omits Edit/Write, which `agent.A5` has demanded all along ("enforce read-only by mechanism, not by wording") and which no prompt has ever guaranteed. **The model tier lives in the file**, so it is never improvised mid-run — the failure that made the owner cut a tier by hand during a live session. And **an undefined seat cannot be convened at all**.
 
