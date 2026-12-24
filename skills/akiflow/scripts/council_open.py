@@ -54,6 +54,24 @@ def rule_stamp() -> str:
     return f"akidevrule {version}{commit}"
 
 
+SESSION_NAME = re.compile(r"\d{4}\.\d{2}\.\d{2}-\d{4}-")
+
+
+def chat_title(session: str) -> str:
+    return f"# council · {session}"
+
+
+def is_session_dir(path: Path) -> bool:
+    """Only a folder this script seeded is ever pruned: stamp-named, real, its chat.md opening with the title the seed writes — a root pointed at the wrong place then prunes nothing."""
+    if not SESSION_NAME.match(path.name) or path.is_symlink() or not path.is_dir():
+        return False
+    try:
+        with (path / "chat.md").open(encoding="utf-8", errors="replace") as chat:
+            return chat.readline().rstrip("\r\n") == chat_title(path.name)
+    except OSError:
+        return False
+
+
 def read_mode(session_dir: Path) -> str:
     """Mode is read from chat.md's stamp line, written once at open; no match — pre-dispatch room or malformed file — reads as council, never a crash."""
     try:
@@ -246,15 +264,17 @@ def main():
     if root.exists():
         cutoff_time = time.time() - (retention_days * 86400)
         for proj_dir in root.iterdir():
-            if not proj_dir.is_dir():
+            if proj_dir.is_symlink() or not proj_dir.is_dir():
                 continue
+            emptied = False
             for old in proj_dir.iterdir():
-                if not old.is_dir():
+                if not is_session_dir(old):
                     continue
                 if old.stat().st_mtime < cutoff_time:
                     shutil.rmtree(old)
                     pruned += 1
-            if proj_dir.is_dir() and not any(proj_dir.iterdir()):
+                    emptied = True
+            if emptied and not any(proj_dir.iterdir()):
                 proj_dir.rmdir()
 
     # --- seed ----------------------------------------------------------------
@@ -263,7 +283,7 @@ def main():
     chat_md = session_dir / "chat.md"
     if not chat_md.exists():
         chat_md.write_bytes(
-            f"""# council · {session}
+            f"""{chat_title(session)}
 `{rule_stamp()} · {project}{head} · claude-session {os.environ.get("CLAUDE_CODE_SESSION_ID") or "n/a"} · mode {mode}`
 <!-- Written once at open, never updated: what this room ran under, not what is current. The session id is the harness transcript's filename, so close-out accounting reads one known file instead of guessing. -->
 

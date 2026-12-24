@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 # suite_lint.py — mechanical detectors for the test-file failure shapes RULE-test.md owns (test.D1); each tag names the item it serves.
-# Usage: suite_lint.py [--all] <path|dir> [...]   A dir expands to its git-tracked files matching the test-path signature (the RULE-test.md route of route-map.json); a file is linted as given.
+# Usage: suite_lint.py [--all] <path|dir> [...]   A dir expands to its git-tracked files matching the test-path signature (the nameRe/dirRe route of route-map.json), plus every other tracked code file and workflow YAML for [HOMEWIPE] alone; a file is linted as given (a workflow YAML for [HOMEWIPE] alone).
 # Output: [TAG] path:line | short label      Exit: 0 clean · 1 any CERTAIN tag · 2 usage error.   Same grammar as scythe.py and release_lint.py.
-# CERTAIN (verdicts): [TMPLIT] temp dir or file created at a literal /tmp path (B3) · [CLEANUP] a file that creates a temp dir and contains no removal call, unless it is bound to a suite preload (B2) · [EXIT] process.exit/sys.exit/os.Exit in a test (C3) · [UNBOUND] a runner test file whose first import is not the setup module the `test` script preloads by path (--import/--require), so a bare single-file run skips isolation (B2).
+# CERTAIN (verdicts): [TMPLIT] temp dir or file created at a literal /tmp path (B3) · [CLEANUP] a file that creates a temp dir and contains no removal call, unless it is bound to a suite preload (B2) · [EXIT] process.exit/sys.exit/os.Exit in a test (C3) · [UNBOUND] a runner test file whose first import is not the setup module the `test` script preloads by path (--import/--require), so a bare single-file run skips isolation (B2) · [HOMEWIPE] a recursive delete aimed at the home folder (agent.B3, B3), in the shapes and limits of the next two lines.
+# [HOMEWIPE] reports, in .js/.mjs/.cjs/.ts/.tsx/.mts/.cts/.jsx, .py, .sh, .ps1 and .github/workflows/*.yml|yaml, a recursive delete whose target is: the home folder itself — a home source (HOME, USERPROFILE, homedir(), Path.home(), ~), an environment read of one with a default, any alternative of a `||`/`??`/`or` chain that is one, `${HOME…}` under any modifier, or a name whose nearest assignment above the delete (else its first one below) is one; every entry listed from it (a loop over readdir/listdir/iterdir or a home glob, find ~ -delete, ls ~ | xargs rm, Get-ChildItem | Remove-Item); a shell "$VAR"/* whose variable the file neither sets nor guards (${VAR:?}, set -u, a -n test), the volume root when it is empty; and, in a test file with no preload and no HOME override, any path built from a home source.
+# [HOMEWIPE] does not read, so a file it passes is not cleared: .bash/.zsh and scripts without an extension, package.json scripts, Makefiles, composite actions (action.yml), Go and Rust; a target built across statements, lines or files, chosen by a ternary or a branch, or received as a function parameter; a delete behind a wrapper function or inside a command string; options held in a variable; encoded or generated code. A newly found shape joins this list, never the code: the control is reading the deletes before the code runs (agent.B3).
 # SUGGESTED (review): [CLEANUP-FINALLY] removal present but no finally/after hook (B3) · [SLEEP] fixed sleep (C3) · [VACUOUS] assertion whose only argument is Array.isArray, typeof === 'function' or a bare identifier (C2) · [AMBIENT] an if on env/filesystem/platform state with an assertion or continue under it (C2) · [HOMEREAD] real HOME read with no preload and no restored override (B1) · [NET] literal non-loopback URL fetched in the default suite (B1) · [PORT] fixed or random-range port (B1) · [SRCPIN] a project source file read by a test (C1) · [HISTORY] change-history comment (A3) · [ENVLEAK] a path-shaped env name (_DIR, _HOME, _PATH, _FILE, _ROOT) the source reads and the suite setup neither names nor clears by prefix; directory targets only (B2).
 
 from __future__ import annotations
@@ -14,6 +16,8 @@ import re
 import subprocess
 import sys
 import tokenize
+from bisect import bisect_right
+from itertools import accumulate
 from pathlib import Path
 
 
@@ -22,10 +26,10 @@ def test_route() -> dict:
     candidates = ([here.parents[3] / 'payload' / 'route-map.json'] if len(here.parents) > 3 else []) + [Path.home() / '.aki' / 'akidevrule' / 'route-map.json']
     for p in candidates:
         try:
-            return next(r for r in json.loads(p.read_text(encoding='utf-8'))['routes'] if 'RULE-test.md' in r['rules'])
+            return next(r for r in json.loads(p.read_text(encoding='utf-8'))['routes'] if 'RULE-test.md' in r['rules'] and 'nameRe' in r)
         except (OSError, ValueError, KeyError, StopIteration):
             pass
-    print("suite_lint: no RULE-test.md route in route-map.json (payload/ or ~/.aki/akidevrule)", file=sys.stderr)
+    print("suite_lint: no test-path route (RULE-test.md with nameRe) in route-map.json (payload/ or ~/.aki/akidevrule)", file=sys.stderr)
     raise SystemExit(2)
 
 
@@ -35,10 +39,10 @@ TEST_DIR = re.compile(_route['dirRe'])
 CODE_EXT = {'.js', '.mjs', '.cjs', '.ts', '.tsx', '.mts', '.cts', '.jsx', '.py', '.go', '.rs', '.sh', '.ps1'}
 _JS_EXT = {'.js', '.mjs', '.cjs', '.ts', '.tsx', '.mts', '.cts', '.jsx'}
 _C_COMMENT_EXT = _JS_EXT | {'.go', '.rs'}
-_HASH_COMMENT_EXT = {'.py', '.sh', '.ps1'}
+_HASH_COMMENT_EXT = {'.py', '.sh', '.ps1', '.yml', '.yaml'}
 _TS_LOADERS = {'tsx', 'ts-node', 'esbuild-register', '@swc-node', 'jiti'}
 _TS_EXT_MAP = {'.js': ('.ts', '.tsx'), '.mjs': ('.mts',), '.cjs': ('.cts',)}
-CERTAIN = {'TMPLIT', 'CLEANUP', 'EXIT', 'UNBOUND'}
+CERTAIN = {'TMPLIT', 'CLEANUP', 'EXIT', 'UNBOUND', 'HOMEWIPE'}
 
 TMPLIT = re.compile(r'\b(?:mkdtemp(?:Sync)?|mkdir(?:Sync)?|writeFile(?:Sync)?|open|join|makedirs|TemporaryDirectory|NamedTemporaryFile|mkdtemp)\(\s*[\'"`]/tmp')
 TMP_CREATE = re.compile(r'\b(?:mkdtemp(?:Sync)?|tempfile\.mkdtemp)\(')
@@ -66,6 +70,246 @@ ENV_PATH_READ = re.compile(r'process\.env\.' + ENV_PATH_NAME + r'|process\.env\[
 SETUP_PREFIX = re.compile(r'\bstarts[Ww]ith\(\s*(?:\(([^)]*)\)|[\'"]([A-Z][A-Z0-9_]*)[\'"])')
 _PREFIX_STR = re.compile(r'[\'"]([A-Z][A-Z0-9_]*)[\'"]')
 SETUP_REGEX = re.compile(r'(?:/(\^(?:\(\?:?)?[A-Z][A-Z0-9_|()?-]*_[A-Z0-9_|()?-]*)/|re\.(?:match|search|compile)\(\s*r?[\'"](\^(?:\(\?:?)?[A-Z][A-Z0-9_|()?-]*_[A-Z0-9_|()?-]*)[\'"])')
+
+_HOME_ATOM = r'''(?:os\.homedir\(\)|(?<![\w.])homedir\(\)|process\.env\.(?:HOME|USERPROFILE)\b|process\.env\[\s*['"](?:HOME|USERPROFILE)['"]\s*\]|os\.environ\[\s*['"](?:HOME|USERPROFILE)['"]\s*\]|os\.(?:environ\.get|getenv)\(\s*['"](?:HOME|USERPROFILE)['"]\s*(?:,[^()\n]{0,80})?\)|(?:pathlib\.)?Path\.home\(\)|(?:os\.path\.)?expanduser\(\s*['"]~['"]\s*\)|\$env:(?:USERPROFILE|HOME)\b|\$\{HOME\}|\$HOME\b|(?:pathlib\.)?Path\(\s*['"]~['"]\s*\)\.expanduser\(\))'''
+HOME_ATOM = re.compile(_HOME_ATOM)
+HOME_WRAP = re.compile(r'(?:path\.resolve|path\.normalize|(?:fs\.)?realpathSync(?:\.native)?|String|(?:pathlib\.)?Path|os\.path\.(?:abspath|realpath|normpath)|os\.fspath|str)\((.*)\)(?:\.resolve\(\))?')
+HOME_OR = re.compile(r'\|\||\?\?|\bor\b')
+IDENT = re.compile(r'(?<![\w$.])[A-Za-z_$][\w$]*')
+ALIAS_CODE = re.compile(r'^\s*(?:export\s+)?(?:(?:const|let|var)\s+)?([A-Za-z_$][\w$]*)\s*(?::\s*[\w.\[\]|][\w.\[\]| ]*)?=(?!=)\s*(.+)$')
+ALIAS_DESTRUCTURE = re.compile(r'\{\s*(HOME|USERPROFILE)\s*(?::\s*([A-Za-z_$][\w$]*)\s*)?\}\s*=\s*process\.env\b')
+ALIAS_SHELL = re.compile(r'^\s*(?:export\s+|local\s+|readonly\s+)?([A-Za-z_]\w*)=(.*)$')
+ALIAS_PS = re.compile(r'^\s*\$([A-Za-z_]\w*)\s*=(.*)$')
+DELETE_CALL = re.compile(r'(?<![\w$.])(?:(?:fs\.promises|fs|fsp|fse)\.)?(rmSync|rmdirSync|rmdir|rm|rimraf(?:\.sync|Sync)?|removeSync|remove|emptyDirSync|emptyDir|rmtree)\(|(?<![\w$.])shutil\.(rmtree)\(')
+DELETE_NEEDS_FLAG = {'rmSync', 'rmdirSync', 'rmdir', 'rm'}
+ARG_SPAN = 600
+SHELL_RM = re.compile(r'(?:(?<![\w./$-])|(?<=/))rm\s+((?:-[-\w]+\s+)+)([^\n;|&]+)')
+SHELL_SHORT_FLAGS = re.compile(r'-[A-Za-z]+')
+SHELL_MODIFIER = re.compile(r'\$\{([A-Za-z_]\w*)(?:[^\w{}\n][^{}\n]*)?\}')
+ROLE_DEPTH = 8
+PS_REMOVE = re.compile(r'(?i)(?<![\w$-])(?:Remove-Item|rmdir|rd|ri|del|erase|rm)\s+([^\n;|]+)')
+SHELL_HOME_OVERRIDE = re.compile(r'^[ \t]*(?:export[ \t]+)?HOME=', re.M)
+LIST_CALL = re.compile(r'(?<![\w$])(?:readdirSync|readdir|opendirSync|opendir|listdir|scandir)\(')
+LIST_METHOD = re.compile(r'((?:pathlib\.)?Path\.home\(\)|(?<![\w$.])[A-Za-z_$][\w$]*)\.(?:iterdir|glob|rglob)\(')
+LOOP_VAR = re.compile(r'\bfor\b\s*(?:await\b\s*)?(?:\(\s*)?(?:(?:const|let|var)\s+)?([A-Za-z_$][\w$]*)\s+(?:of|in)\b|\.(?:forEach|map)\(\s*(?:async\b\s*)?(?:\(\s*)?([A-Za-z_$][\w$]*)')
+STRING_LITERAL = re.compile(r'''(['"`])(?:\\.|(?!\1)[^\\\n])*\1''')
+SHELL_FOR = re.compile(r'\bfor\s+([A-Za-z_]\w*)\s+in\s+([^\n;]+)')
+SHELL_FIND = re.compile(r'(?<![\w./$-])find\s+(?:-[HLP]\s+)*(\S+)([^\n]*)')
+FIND_DELETES = re.compile(r'\s-delete\b|\s-exec(?:dir)?\s+(?:\S*/)?rm\b|\|\s*xargs\b[^\n|]*\brm\b')
+SHELL_LS_RM = re.compile(r'(?<![\w./$-])ls\s+(?:-\w+\s+)*(\S+)\s*\|\s*xargs\b[^\n|;&]*\brm\s+-\w*[rR]')
+SHELL_VAR_GLOB = re.compile(r'\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))/(?:\*|\.\*|\.\[!\.\]\*)')
+SHELL_ALWAYS_SET = {'HOME', 'PWD', 'OLDPWD'}
+SHELL_GIVES = re.compile(r'(?:^|[\s;(])(?:([A-Za-z_]\w*)=|for[ \t]+([A-Za-z_]\w*)[ \t]+in\b|read[ \t]([^\n;|&]*))|\$\{([A-Za-z_]\w*):?[?=]|-[nz][ \t]+"?\$\{?([A-Za-z_]\w*)', re.M)
+SHELL_NOUNSET = re.compile(r'^[ \t]*set[ \t]+-\w*u|\bset[ \t]+-o[ \t]+nounset', re.M)
+PS_LIST_REMOVE = re.compile(r'(?i)(?<![\w$-])(?:Get-ChildItem|gci)\s+(?:-\w+\s+)*(\S+)(?:\s[^\n|;]{0,200})?\|\s*(?:Remove-Item|ri|rm|del)\b[^\n|;]{0,200}-r(?:ecurse)?\b')
+HOMEWIPE_LABEL = {
+    'exact': 'recursive delete of the home folder itself',
+    'child': 'recursive delete of every entry listed from the home folder',
+    'unset': 'recursive delete under a variable this file neither sets nor guards, the volume root when it is empty',
+    'under': 'recursive delete of a path built from the real home, in a test with no isolation',
+}
+_YAML_EXT = {'.yml', '.yaml'}
+_SHELL_EXT = {'.sh'} | _YAML_EXT
+_PS_EXT = {'.ps1'} | _YAML_EXT
+_CALL_EXT = _JS_EXT | {'.py'} | _YAML_EXT
+
+
+def _unwrap(expr: str) -> str:
+    e = expr.strip()
+    for _ in range(4):
+        m = HOME_WRAP.fullmatch(e)
+        if not m:
+            break
+        e = m.group(1).strip()
+    return e
+
+
+def _home_kind(expr: str, is_home) -> str:
+    """'exact' when expr is the home folder itself — a home source or a name is_home accepts, behind wrappers, or any alternative of a || / ?? / or chain — 'under' when it only contains one, '' otherwise."""
+    if any(HOME_ATOM.fullmatch(p) or (IDENT.fullmatch(p) and is_home(p)) for p in map(_unwrap, HOME_OR.split(_unwrap(expr)))):
+        return 'exact'
+    if HOME_ATOM.search(expr) or any(is_home(name) for name in IDENT.findall(expr)):
+        return 'under'
+    return ''
+
+
+def _shell_home_kind(token: str, is_home) -> str:
+    """The same verdict for one shell or PowerShell word; a ${NAME…} modifier (:?, :-, %) is dropped before the name is judged."""
+    t = SHELL_MODIFIER.sub(r'${\1}', token.strip().strip('"\''))
+    m = re.match(r'(?:~|(?i:\$env:(?:USERPROFILE|HOME))|\$\{?([A-Za-z_]\w*)\}?)(?![\w])', t)
+    if not m or (m.group(1) and m.group(1) != 'HOME' and not is_home(m.group(1))):
+        return ''
+    rest = t[m.end():].strip('"\'')
+    return 'exact' if re.fullmatch(r'[\\/]?(?:\*|\.\*|\.\[!\.\]\*)?', rest) else 'under'
+
+
+def _first_arg(text: str, start: int) -> tuple[str, str]:
+    """The first argument and the remaining argument text of the call whose opening parenthesis ends at start."""
+    depth, quote, i, split = 0, '', start, -1
+    while i < len(text) and i < start + ARG_SPAN:
+        ch = text[i]
+        if quote:
+            if ch == '\\':
+                i += 1
+            elif ch == quote:
+                quote = ''
+        elif ch in '"\'`':
+            quote = ch
+        elif ch in '([{':
+            depth += 1
+        elif ch in ')]}':
+            if depth == 0:
+                break
+            depth -= 1
+        elif ch == ',' and depth == 0 and split < 0:
+            split = i
+        i += 1
+    return (text[start:i], '') if split < 0 else (text[start:split], text[split + 1:i])
+
+
+def _lists_home(line: str, is_home, is_listing) -> bool:
+    """True when the line enumerates the home folder itself, directly or through a name holding such a listing."""
+    if any(_home_kind(_first_arg(line, m.end())[0], is_home) == 'exact' for m in LIST_CALL.finditer(line)):
+        return True
+    return any(_home_kind(m.group(1), is_home) == 'exact' for m in LIST_METHOD.finditer(line)) or any(is_listing(name) for name in set(IDENT.findall(line)))
+
+
+def _shell_given(text: str) -> set[str] | None:
+    """Names the shell text gives a value or refuses to run without; None when nounset covers every name."""
+    if SHELL_NOUNSET.search(text):
+        return None
+    given: set[str] = set()
+    for m in SHELL_GIVES.finditer(text):
+        given.update(g for g in (m.group(1), m.group(2), m.group(4), m.group(5)) if g)
+        given.update((m.group(3) or '').split())
+    return given
+
+
+def lint_homewipe(f: Path, code_lines: list[str], under_too: bool) -> list[str]:
+    """Recursive deletes aimed at the home folder, at every entry listed from it or at the volume root through an unset shell variable; with under_too also any path built from the home (agent.B3, test.B3)."""
+    ext = f.suffix
+    bound: dict[str, dict[int, list[tuple[str, str]]]] = {}
+
+    def bind(name: str, n: int, form: str, value: str = '') -> None:
+        bound.setdefault(name, {}).setdefault(n, []).append((form, value.strip().rstrip(';').rstrip()))
+
+    for n, l in enumerate(code_lines, 1):
+        if ext in _CALL_EXT:
+            m = ALIAS_CODE.match(l)
+            if m:
+                bind(m.group(1), n, 'assign', m.group(2))
+            for d in ALIAS_DESTRUCTURE.finditer(l):
+                bind(d.group(2) or d.group(1), n, 'home')
+            for v in LOOP_VAR.finditer(l):
+                bind(v.group(1) or v.group(2), n, 'loop')
+        if ext in _SHELL_EXT:
+            m = ALIAS_SHELL.match(l)
+            if m:
+                bind(m.group(1), n, 'word', m.group(2))
+            for loop in SHELL_FOR.finditer(l):
+                bind(loop.group(1), n, 'words', loop.group(2))
+        if ext in _PS_EXT:
+            m = ALIAS_PS.match(l)
+            if m:
+                bind(m.group(1), n, 'word', m.group(2))
+    bound_at = {name: list(by_line) for name, by_line in bound.items()}
+    roles: dict[tuple[str, int], str] = {}
+    lists_home: dict[int, bool] = {}
+    depth = 0
+
+    def line_lists_home(n: int) -> bool:
+        if n not in lists_home:
+            lists_home[n] = False
+            lists_home[n] = _lists_home(code_lines[n - 1], has('home', n - 1), has('listing', n - 1))
+        return lists_home[n]
+
+    def judge(form: str, value: str, n: int) -> str:
+        """The role one binding on line n gives its name, every name it uses judged from the lines above it."""
+        is_home = has('home', n - 1)
+        if form == 'home':
+            return 'home'
+        if form == 'assign':
+            return 'home' if _home_kind(value, is_home) == 'exact' else 'listing' if line_lists_home(n) else ''
+        if form == 'loop':
+            return 'child' if line_lists_home(n) else ''
+        if form == 'word':
+            return 'home' if _shell_home_kind(value, is_home) == 'exact' else ''
+        return 'child' if any(t.rstrip('"\'').endswith('*') and _shell_home_kind(t, is_home) == 'exact' for t in value.split()) else ''
+
+    def role(name: str, at: int) -> str:
+        """What the nearest binding of the name at or above line `at` makes it — 'home', a 'listing' of home, a 'child' of home or '' — else its first binding below."""
+        nonlocal depth
+        lines = bound_at.get(name)
+        if not lines:
+            return ''
+        i = bisect_right(lines, at)
+        n = lines[i - 1] if i else lines[0]
+        if (name, n) not in roles:
+            if depth == ROLE_DEPTH:
+                return ''
+            roles[name, n] = ''
+            depth += 1
+            roles[name, n] = next((r for r in (judge(form, value, n) for form, value in bound[name][n]) if r), '')
+            depth -= 1
+        return roles[name, n]
+
+    def has(wanted: str, at: int):
+        return lambda name: role(name, at) == wanted
+
+    for n, name in sorted((n, name) for name, at in bound_at.items() for n in at):
+        role(name, n)
+    text = '\n'.join(code_lines)
+    line_starts = [0, *accumulate(len(l) + 1 for l in code_lines)]
+    hits: dict[int, str] = {}
+
+    def record(at: int, target: str, kind: str) -> None:
+        if kind in ('exact', 'child', 'unset') or (kind == 'under' and under_too):
+            hits.setdefault(at, f"{HOMEWIPE_LABEL[kind]}: {' '.join(target.split())[:60]}")
+
+    if ext in _CALL_EXT:
+        for m in DELETE_CALL.finditer(text):
+            target, rest = _first_arg(text, m.end())
+            if m.group(1) in DELETE_NEEDS_FLAG and 'recursive' not in rest:
+                continue
+            at = bisect_right(line_starts, m.start())
+            kind = _home_kind(target, has('home', at))
+            record(at, target, 'child' if kind != 'exact' and any(role(name, at) == 'child' for name in IDENT.findall(STRING_LITERAL.sub('', target))) else kind)
+    if ext in _SHELL_EXT:
+        given = _shell_given(text)
+        for m in SHELL_RM.finditer(text):
+            if not any(t == '--recursive' or (SHELL_SHORT_FLAGS.fullmatch(t) and 'r' in t.lower()) for t in m.group(1).split()):
+                continue
+            at = bisect_right(line_starts, m.start())
+            for token in m.group(2).split():
+                kind = _shell_home_kind(token, has('home', at))
+                unset = None if kind or "'" in token else SHELL_VAR_GLOB.fullmatch(token.replace('"', ''))
+                name = (unset.group(1) or unset.group(2)) if unset else ''
+                if not kind and _shell_home_kind(token, has('child', at)) == 'exact':
+                    kind = 'child'
+                elif name and name not in SHELL_ALWAYS_SET and given is not None and name not in given:
+                    kind = 'unset'
+                record(at, token, kind)
+        for m in SHELL_FIND.finditer(text):
+            at = bisect_right(line_starts, m.start())
+            if _shell_home_kind(m.group(1), has('home', at)) == 'exact' and FIND_DELETES.search(m.group(2)):
+                record(at, m.group(0), 'child')
+        for m in SHELL_LS_RM.finditer(text):
+            at = bisect_right(line_starts, m.start())
+            if _shell_home_kind(m.group(1), has('home', at)) == 'exact':
+                record(at, m.group(0), 'child')
+    if ext in _PS_EXT:
+        for m in PS_REMOVE.finditer(text):
+            if not re.search(r'(?i)(?:^|\s)-r(?:ecurse)?\b', m.group(1)):
+                continue
+            at = bisect_right(line_starts, m.start())
+            for token in m.group(1).split():
+                if not token.startswith('-'):
+                    record(at, token, _shell_home_kind(token, has('home', at)))
+        for m in PS_LIST_REMOVE.finditer(text):
+            at = bisect_right(line_starts, m.start())
+            if _shell_home_kind(m.group(1), has('home', at)) == 'exact':
+                record(at, m.group(0), 'child')
+    return [f"[HOMEWIPE] {f}:{n} | {label} (agent.B3, test.B3)" for n, label in sorted(hits.items())]
 
 
 def _py_comment_lines(lines: list[str]) -> set[int]:
@@ -170,11 +414,13 @@ def tracked(p: Path) -> list[str]:
         return [f.relative_to(p).as_posix() for f in p.rglob('*') if f.is_file() and 'node_modules' not in f.parts and '.git' not in f.parts]
 
 
-def expand(target: str) -> list[Path]:
+def expand(target: str) -> tuple[list[Path], list[Path]]:
+    """Test files (every detector), then the other code files and workflow YAML ([HOMEWIPE] alone)."""
     p = Path(target)
     if p.is_file():
-        return [p]
-    return [p / r for r in tracked(p) if is_test_path(r)]
+        return ([], [p]) if p.suffix in _YAML_EXT else ([p], [])
+    rels = tracked(p)
+    return [p / r for r in rels if is_test_path(r)], [p / r for r in rels if not is_test_path(r) and (Path(r).suffix in CODE_EXT or (Path(r).suffix in _YAML_EXT and '/.github/workflows/' in '/' + r))]
 
 
 def repo_root(f: Path) -> Path:
@@ -343,6 +589,7 @@ def lint_file(f: Path) -> list[str]:
     home_hits = [n for n, l in enumerate(code_lines, 1) if HOMEREAD.search(l)]
     if home_hits and not preload and not (HOME_OVERRIDE.search(code_text) and FINALLY.search(code_text)):
         out.append(f"[HOMEREAD] {f}:{home_hits[0]} | reads the real HOME with no preload and no restored override (test.B1, review)")
+    out.extend(lint_homewipe(f, code_lines, under_too=not preload and not HOME_OVERRIDE.search(code_text) and not SHELL_HOME_OVERRIDE.search(code_text)))
     exit_re = EXIT_JS if f.suffix in _JS_EXT else EXIT_PY if f.suffix == '.py' else EXIT_GO if f.suffix == '.go' else None
     for n, l in enumerate(lines, 1):
         if n in comments:
@@ -368,6 +615,15 @@ def lint_file(f: Path) -> list[str]:
     return out
 
 
+def lint_delete_only(f: Path) -> list[str]:
+    try:
+        lines = f.read_text(encoding='utf-8', errors='replace').splitlines()
+    except OSError:
+        return []
+    comments = _comment_lines(lines, f.suffix)
+    return lint_homewipe(f, ['' if n in comments else l for n, l in enumerate(lines, 1)], under_too=False)
+
+
 def main() -> None:
     show_all = '--all' in sys.argv
     targets = [a for a in sys.argv[1:] if not a.startswith('--')]
@@ -375,13 +631,18 @@ def main() -> None:
         print("usage: suite_lint.py [--all] <path|dir> [...]", file=sys.stderr)
         sys.exit(2)
     files: list[Path] = []
+    delete_only: list[Path] = []
     for t in targets:
-        files.extend(expand(t))
+        tests, others = expand(t)
+        files.extend(tests)
+        delete_only.extend(others)
     findings: list[str] = []
     for root in sorted({repo_root(Path(t) / '_') for t in targets if Path(t).is_dir()}):
         findings.extend(lint_envleak(root))
     for f in files:
         findings.extend(lint_file(f))
+    for f in delete_only:
+        findings.extend(lint_delete_only(f))
     certain = [x for x in findings if x.split(']')[0][1:] in CERTAIN]
     findings.sort(key=lambda x: (x.split(']')[0][1:] not in CERTAIN, x))
     cap = 40
