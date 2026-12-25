@@ -19,12 +19,13 @@ Change exactly what was asked. No adjacent refactors, no cleanup, no renames, no
 - `~/.aki/akidevrule/RULE-coding.md` — above all `B2` Changing existing code, `B3` Verification, `B4` Self-documenting code.
 - `~/.aki/akidevrule/RULE-pattern-core.md` — `C1` Definition of done.
 - `~/.aki/akidevrule/RULE-test.md` — always: every code edit routes it, and the route gate denies a code edit and any run of a test, smoke, installer, CI step's command, script or inline code that writes or deletes until it is read whole; answer `§0` in writing before each such run.
+- `~/.aki/akidevrule/METHOD-deep-think.md` — `A2` passive mode only; the route gate denies the first code edit until it is read whole.
 - **The domain rules named in your brief** — stack, ui, db, docs, content, whichever apply. You inherit no router; a domain rule not in your brief is a domain rule you do not have, and you must say so rather than improvise it.
 
 # Receipt — first line of your output, always
 
 ```
-[RULES] agent,coding,pattern,test,ui (brief)
+[RULES] agent,coding,pattern,test,think,ui (brief)
 ```
 
 A domain rule the brief named that you could not read means you should not have written that part. Report it instead of guessing what the rule probably said.

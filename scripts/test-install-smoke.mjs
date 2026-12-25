@@ -150,6 +150,12 @@ require("node:dns").lookup("example.com", (error) => {
   const specEdit = (at) => guard({ tool_name: "Edit", transcript_path: at, cwd: proj, tool_input: { file_path: path.join(proj, "docs", "x.spec.txt") } });
   const editAfterThree = specEdit(thriceDenied);
   if (!specEdit(transcript).includes("RULE-test.md") || editAfterThree !== "") throw new Error(`three denials must still release an edit, so a detection bug cannot lock a session: ${editAfterThree}`);
+  const compacted = path.join(home, "transcript-compacted.jsonl");
+  write(compacted, [{ type: "system", subtype: "compact_boundary" }, { type: "user", isCompactSummary: true, message: { content: "earlier: [aki-route-guard:compact] First gated act" } }].map((line) => JSON.stringify(line)).join("\n") + "\n" + fs.readFileSync(testRuleRead, "utf8"));
+  const askedAfterCompaction = specEdit(compacted);
+  if (!askedAfterCompaction.includes('"permissionDecision":"deny"') || !askedAfterCompaction.includes("[aki-route-guard:compact]") || askedAfterCompaction.includes("gated on rule files")) throw new Error(`the first gated act after a compaction must be asked for the owner's words even when its rules were read: ${askedAfterCompaction}`);
+  fs.appendFileSync(compacted, JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "e1", is_error: true, content: "PreToolUse:Edit hook error: [aki-route-guard:compact] First gated act since the compaction." }] } }) + "\n");
+  if (specEdit(compacted) !== "") throw new Error("the compaction question must be asked once, never twice");
   const catRead = path.join(home, "transcript-cat-read.jsonl");
   write(catRead, fs.readFileSync(thriceDenied, "utf8") + JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "c1", name: "Bash", input: { command: "cat ~/.aki/akidevrule/RULE-test.md" } }] } }) + "\n");
   if (runGate("Bash", "npm test", catRead) !== "") throw new Error("a whole cat of RULE-test.md must release the run");
@@ -504,7 +510,7 @@ require("node:dns").lookup("example.com", (error) => {
   }
   const geminiLocalPath = path.join(gemini, "GEMINI.local.md");
   const origGeminiLocal = fs.readFileSync(geminiLocalPath, "utf8");
-  write(geminiLocalPath, "# local\n" + "x".repeat(15000) + "\n");
+  write(geminiLocalPath, "# local\n" + "x".repeat(24001) + "\n");
   const warnOut = runOut([]);
   if (!warnOut.includes("24000") || !warnOut.includes("GEMINI.md") || warnOut.includes("Non-always_on rule(s) above 24000-byte cap")) throw new Error(`24 KB warning check failed (expected GEMINI.md warning, no non-always_on rule cap warning): ${warnOut}`);
   write(geminiLocalPath, origGeminiLocal);

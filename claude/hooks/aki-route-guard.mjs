@@ -12,6 +12,8 @@ const GEMINI_RULES_DIR = join(GEMINI_DIR, "config", "rules");
 const GEMINI_SKILLS_DIR = join(GEMINI_DIR, "config", "skills");
 const MARK = "aki-route-guard";
 const COMPACT = "compact_boundary";
+const COMPACT_ASK = `[${MARK}:compact]`;
+const COMPACT_QUESTIONS = "Write both answers, then retry in the same turn (agent.B7): (1) Which of the owner's words order this act? Quote them from their record (session or plan file, council anchor, else the transcript) and name that file, or say that none is readable; the summary is not a record, and a worker quotes its brief. (2) Which routed rule files does this act need, and which were read whole since the compaction? Read the rest; the [RULES] line lists the resident rules plus what was read.";
 const MAX_DENIALS_PER_RULE = 3; // a detection bug must never lock a session; after this many denials in one compaction segment the rule is treated as read for an edit, never for a run: a repeated command would pass unread, so a run is told the second reader (a whole cat) instead
 const MAX_WIDEN_BYTES = 60000; // Claude Read refuses files over ~25k tokens; above this a partial read is the only possible one
 const MAX_AGY_READ_BYTES = 46080; // Antigravity read_file chunk cap; files above this require ByteOffset continuation
@@ -228,7 +230,7 @@ function transcriptFor(input) {
   return main;
 }
 
-/** Scan a Claude/Cursor transcript once for whole reads and prior denials since the last compaction (agent.B7). */
+/** Scan a Claude/Cursor transcript once for whole reads, prior denials and the compaction question since the last compaction (agent.B7). */
 function scanTranscript(path, wanted, cwd = "") {
   const read = new Set();
   const partial = new Set();
@@ -236,11 +238,12 @@ function scanTranscript(path, wanted, cwd = "") {
   const pending = new Map(); // partial Read tool_use id -> rules, resolved when the hook's updatedInput attachment for that id appears
   const wholeCalls = []; // { id, rule } entries; filtered against failedToolUseIds at segment end
   const failedToolUseIds = new Set();
+  let askDue = false;
   let text;
   try {
     text = readFileSync(path, "utf8");
   } catch {
-    return { read, partial, denials, unreadable: true };
+    return { read, partial, denials, askDue, unreadable: true };
   }
   for (const line of text.split("\n")) {
     if (!line.includes("RULE-") && !line.includes("METHOD-") && !line.includes(MARK) && !line.includes(COMPACT) && !line.includes("tool_result") && !line.includes("is_error")) continue;
@@ -252,7 +255,9 @@ function scanTranscript(path, wanted, cwd = "") {
     }
     const assistant = d.type === "assistant" || d.role === "assistant";
     const userMsg = d.type === "user" || d.role === "user";
+    if (askDue && !assistant && !d.isCompactSummary && line.includes(COMPACT_ASK)) askDue = false; // any record of the question releases it, whatever its shape: a missed one would lock the session
     if (d.type === "system" && d.subtype === COMPACT) {
+      askDue = true;
       read.clear();
       partial.clear();
       denials.clear();
@@ -307,7 +312,7 @@ function scanTranscript(path, wanted, cwd = "") {
   for (const call of wholeCalls) {
     if (!call.id || !failedToolUseIds.has(call.id)) read.add(call.rule);
   }
-  return { read, partial, denials, unreadable: false };
+  return { read, partial, denials, askDue, unreadable: false };
 }
 
 /** Scan an Antigravity transcript_full.jsonl / transcript.jsonl once since the last SYSTEM CHECKPOINT (agent.B7). */
@@ -494,8 +499,8 @@ function buildDenyReason(missing, partial, label, readToolName, run = null) {
   return `[${MARK}] ${run ? "Running" : "Editing"} ${label} is gated on rule files not read since the last compaction of this session: ${missing.join(", ")}. Read ${files} in full with the ${readToolName} tool, add them to the [RULES] receipt, then retry this ${run ? "command" : "edit"}.${missing.some((r) => partial.has(r)) ? " A partial read (limit/offset/StartLine/EndLine) or a head/sed/tail print does not count — read the whole file." : ""}${repeated}`;
 }
 
-function deny(missing, partial, label, run = null) {
-  const reason = buildDenyReason(missing, partial, label, "Read", run);
+function deny(missing, partial, label, run, askDue) {
+  const reason = [missing.length ? buildDenyReason(missing, partial, label, "Read", run) : "", askDue ? `${COMPACT_ASK} First gated act since the compaction. ${COMPACT_QUESTIONS}` : ""].filter(Boolean).join(" ");
   process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason } }) + "\n");
   process.exit(0);
 }
@@ -595,7 +600,7 @@ async function handleAgy(input) {
   if (sawCheckpoint && !checkpointDenied && postCheckpointStateCalls === 0) {
     const missingNow = gated.filter((r) => !read.has(r));
     const extra = missingNow.length ? ` Routed rule(s) to re-read for this edit: ${missingNow.map((r) => `~/.aki/akidevrule/${r}`).join(", ")}.` : "";
-    denyAgy(`[${MARK}:checkpoint] Context was compacted (CHECKPOINT). Re-read the routed rule files in full and the owner's verbatim messages (agent.B7), update your [RULES] receipt, then retry.${extra}`);
+    denyAgy(`[${MARK}:checkpoint] Context was compacted (CHECKPOINT). ${COMPACT_QUESTIONS}${extra}`);
   }
   if (gated.length === 0) allow();
   const missing = gated.filter((r) => !read.has(r) && (denials.get(r) || 0) < MAX_DENIALS_PER_RULE);
@@ -637,11 +642,11 @@ async function main() {
   const resident = residentRulesClaude();
   const gated = [...wantedSet].filter((r) => !resident.has(r));
   if (gated.length === 0) allow();
-  const { read, partial, denials, unreadable } = scanTranscript(transcriptFor(input), gated, input.cwd);
+  const { read, partial, denials, askDue, unreadable } = scanTranscript(transcriptFor(input), gated, input.cwd);
   if (unreadable) allow();
   const missing = gated.filter((r) => !read.has(r) && (run || (denials.get(r) || 0) < MAX_DENIALS_PER_RULE));
-  if (missing.length === 0) allow();
-  deny(missing, partial, run ? run.label : gatedPaths.map((fp) => basename(normPath(fp))).join(", "), run && { denials });
+  if (missing.length === 0 && !askDue) allow();
+  deny(missing, partial, run ? run.label : gatedPaths.map((fp) => basename(normPath(fp))).join(", "), run && { denials }, askDue);
 }
 
 try {
