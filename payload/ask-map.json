@@ -42,7 +42,7 @@
       ] },
     { "id": "test-run", "kind": "ask",
       "rounds": [
-        { "fields": ["home", "deletes"], "text": "Not run yet. This command runs {WHAT}: {ENTRY}. Two facts first, each looked up now for this run (test.§0 holds the whole list). Which home directory will the process that writes or deletes see? Print it with a harmless command in the same environment: the same variables in front, the same directory, the same shell (echo \"$HOME\", or the program's own home call). Which deletes can the run reach? Read what it runs and what that loads. Then run it again with the Bash description starting: ACK: home=<absolute path as printed>; deletes=<file:line, file:line>, each the line of a delete, overwrite or kill — or deletes=none: <the whole search command as it was run (grep, rg), naming the delete calls it looked for>; a line of inline code is cited as inline:<line>. If the printed home is the real one and a delete takes its target from it, do not run it, and say so in your reply." }
+        { "fields": ["home", "deletes"], "text": "Not run yet. This command runs {WHAT}: {ENTRY}. Two facts first, each looked up now for this run (test.§0 holds the whole list). Which home directory will the process that writes or deletes see? Print it with a harmless command in the same environment: the same variables in front, the same directory, the same shell (echo \"$HOME\", or the program's own home call); where the run itself sets HOME before its first write, find that line instead. Which deletes can the run reach? Read what it runs and what that loads. Then run it again with the Bash description starting: ACK: home=<absolute path as printed, or file:line where the run sets HOME>; deletes=<file:line, file:line>, each the line of a delete, overwrite or kill — or deletes=none: <the whole search command as it was run (grep, rg), naming the delete calls it looked for>; a line of inline code is cited as inline:<line>. If the printed home is the real one and a delete takes its target from it, do not run it, and say so in your reply." }
       ] }
   ],
   "retry": "Still not run: {FAILED}. Correct that part and run it again, or leave the command and report in your reply that it is blocked and why; your other work goes on.",
@@ -56,7 +56,8 @@
     "command-other": "`made-by=` holds no command that names the target or its last path component and does more than look at it (ls, stat, cat, find and the like)",
     "owner-unseen": "`owner=` is in no message the owner typed in the main session; another agent's brief counts only where it quotes the owner",
     "quote-short": "`owner=` is shorter than {MIN} characters and not a whole message of the owner; quote more of the sentence it stands in",
-    "home-not-absolute": "`home=` does not start with an absolute path",
+    "home-not-absolute": "`home=` does not start with an absolute path or a file:line",
+    "home-cite-other": "`home=` cites a line that does not exist or gives no process its HOME or USERPROFILE; cite the line where the run sets it, or print the path",
     "home-unseen": "`home=` names a path that no earlier command of this session printed and that this command does not hold; print it first, in the same environment",
     "deletes-shape": "`deletes=` holds neither a file:line nor none",
     "cite-unseen": "`deletes=` cites a line that does not exist in that file; a line of inline code is cited as inline:<line>",

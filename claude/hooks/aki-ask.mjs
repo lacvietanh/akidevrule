@@ -32,6 +32,13 @@ const DYNAMIC = Object.freeze({ dynamic: true });
 const norm = (s) => String(s).normalize("NFC").replace(/\s+/g, " ").trim();
 const fill = (text, values) => text.replace(/\{([A-Z]+)\}/g, (slot, key) => values[key] ?? slot);
 const within = (dir, path) => path !== dir && path.startsWith(dir === "/" ? "/" : dir + "/");
+// In order: assignment, key of an environment object, setter call, loop over quoted names.
+const setsLine = (name, line) => [
+  `(?<!\\b(?:const|let|var)\\s+)\\b${name}(?:['"]\\])?\\s*=(?![=>])`,
+  `(?<![\\w.$]|\\$\\{)['"]?${name}['"]?\\s*:`,
+  `(?:[sS]et[eE]nv|stubEnv|set_var|\\.env)\\(\\s*['"]${name}['"]\\s*,`,
+  `['"]${name}['"].*\\benv(?:iron)?\\[\\w+\\]\\s*=(?!=)`,
+].some((form) => new RegExp(form).test(line));
 const setInCode = (name, code) => new RegExp(`process\\.env\\.${name}\\s*=[^=]|process\\.env\\[['"]${name}['"]\\]\\s*=[^=]|os\\.environ\\[['"]${name}['"]\\]\\s*=[^=]`).test(code);
 const actOf = (map, id) => map.acts.find((act) => act.id === id);
 const assigned = (expr, code, lang) => (/^\w+$/.test(expr) ? ASSIGNED[lang](expr).exec(code)?.[1].trim() || "" : expr);
@@ -461,6 +468,8 @@ function askRun(command, ack, ctx, seen) {
     home: (value) => {
       const path = value.split(/\s/)[0].replace(/(?<=.)\/+$/, "");
       if (freshHome) return null;
+      const cite = /^([^\s,;:]+):(\d+)\b/.exec(value);
+      if (cite) return map.homeNames.some((name) => setsLine(name, cited(cite[1], Number(cite[2])) ?? "")) ? null : "home-cite-other";
       if (!path.startsWith("/")) return "home-not-absolute";
       const printed = new RegExp(`(?<![\\w/.~-])${literal(path)}(?![\\w/.-])`);
       return !seen().outputs || [command, ...seen().outputs].some((text) => printed.test(text)) ? null : "home-unseen";

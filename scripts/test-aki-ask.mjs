@@ -747,6 +747,16 @@ test("releases a run on home= naming a path that an earlier command printed or t
   assert.equal(bash(box, `node -e 'const fs = require("node:fs");\nfs.unlinkSync("out.txt")'`, { description: `ACK: home=${box.home}; deletes=inline:2`, transcript: file }), "");
 });
 
+const HOME_SETTERS = ["process.env.HOME = dir;", "process.env.HOME = process.env.USERPROFILE = dir;", "const env = { ...process.env, HOME: dir, TMPDIR: dir };", 'Object.assign(process.env, { "USERPROFILE": dir });', "for (const name of ['HOME', 'USERPROFILE']) process.env[name] = dir;", 'monkeypatch.setenv("HOME", str(tmp_path))', "vi.stubEnv('HOME', dir);", 'std::env::set_var("HOME", &dir);', 'cmd.env("HOME", &dir);'];
+const HOME_READERS = ["const home = process.env.HOME;", "const HOME = process.env.HOME;", 'if (process.env.HOME === "/x") stop();', "const env = { CODEX_HOME: dir };", 'dir="${HOME:-/tmp}"', 'const home = os.getenv("HOME", "/x");'];
+
+test("releases a run on home= citing the line where the run itself gives a process its home, in every form a setup writes it; keeps it denied on a line that only reads the variable, sets another one or does not exist", (t) => {
+  const box = sandbox(t), file = runSession(box), cite = (at) => ({ description: `ACK: home=${at}; deletes=scripts/test-a.mjs:2`, transcript: file });
+  writeFileSync(join(box.proj, "scripts", "setup.mjs"), [...HOME_SETTERS, ...HOME_READERS].join("\n") + "\n");
+  for (const n of HOME_SETTERS.keys()) assert.equal(bash(box, "node scripts/test-a.mjs", cite(`scripts/setup.mjs:${n + 1}`)), "", HOME_SETTERS[n]);
+  for (const line of [...HOME_READERS.keys()].map((n) => HOME_SETTERS.length + n + 1).concat(99)) assert.ok(denial(bash(box, "node scripts/test-a.mjs", cite(`scripts/setup.mjs:${line}`))).includes("`home=` cites a line that"), `line ${line}`);
+});
+
 const WRONG_RUN_ANSWERS = {
   "a home that is not an absolute path": [(b) => "ACK: home=~; deletes=scripts/test-a.mjs:2", "`home=` does not start with an absolute path"],
   "a home that no earlier command printed": [(b) => "ACK: home=/elsewhere/home; deletes=scripts/test-a.mjs:2", "`home=` names a path that no earlier command of this session printed"],
