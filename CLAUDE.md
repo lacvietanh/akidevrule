@@ -41,7 +41,7 @@ Do not rename existing files or introduce new top-level prefixes without the cha
 - a literal command token the user actually types, where the literal string itself is the gate (e.g. `commit luôn`)
 - a concept term in the router's signals column (`skills/akirule/SKILL.md`) or a match term in `payload/ask-map.json` (`marks`, `stateWords`, `denialWords`), beside its English equivalent
 
-A ready-to-paste prompt template (e.g. in `payload/GEMINI.md`) must not hardcode Vietnamese output either — instruct the agent to compose it in whatever language the current session is using, not ship a fixed-language example as the literal text.
+A ready-to-paste prompt template must not hardcode Vietnamese output either — instruct the agent to compose it in whatever language the current session is using, not ship a fixed-language example as the literal text.
 
 ## Required operating rules
 
