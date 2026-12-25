@@ -1,5 +1,7 @@
 # Research: the GEMINI.md slim-down A/B, and the null control that voided its criterion
 
+Status: superseded by [gemini-helpfulness-bias-enforcement-3.md](gemini-helpfulness-bias-enforcement-3.md)
+
 > Supersedes `docs/research/gemini-helpfulness-bias-enforcement.md` (2026-07-24) per `docs.B2`. The July doc is not withdrawn — its root-cause analysis stands and its trap prompts are inherited here as regression cases. What this record overturns is the **causal claim** the July doc drew from them: it read 3/3 trap passes as evidence that the hidden thought-block checklist works, with no control arm. Run today, the same trap shapes pass with `~/.gemini/GEMINI.md` deleted entirely.
 
 ## 1. Start time
