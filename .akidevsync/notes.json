@@ -56,12 +56,12 @@
     {
       "created_at": 1786757953125,
       "detail": "- tối ưu token context\n- tối ưu chi phí (sử dụng hands/crossCLI hiệu quả)\n- tối ưu luồng hoạt động của từng agent \n- tối ưu cách tương tác giữa các agent\n- quản lý chat hiệu quả",
-      "done": false,
+      "done": true,
       "id": "task-1786757953125",
       "pin": false,
       "title": "Nghiên cứu tối ưu /akiflow",
-      "updated_at": 1793020204414,
-      "wish": true
+      "updated_at": 1798270800000,
+      "wish": false
     },
     {
       "created_at": 1787719224421,

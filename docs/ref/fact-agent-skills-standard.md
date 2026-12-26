@@ -1,6 +1,6 @@
 # Agent Skills is a shared open standard — Claude Code ↔ Antigravity/AGY
 
-`updated 2026-12-13 · v3.9.0`
+`updated 2026-12-25 · v3.9.0`
 
 Not `AGENTS.md` (the repo instruction file). That standard: `docs/ref/fact-agents-md-standard.md`.
 
@@ -28,7 +28,7 @@ Ollama CLI auto-loads every skill under `~/.claude` with no deploy step of its o
 
 ## Decision — what changed in this repo
 
-`claude/skills/*` → top-level `skills/*`, as a sibling of `payload/` (the other shared, agent-neutral source). `claude/` now holds only assets genuinely specific to Claude Code (the `CLAUDE.md` template, hooks, the settings fragment). See the `### Changed` entry in `CHANGELOG.md` (Unreleased) for the full list of files touched, and `docs/arch/rule-delivery-architecture.md` for the updated source-to-consumer diagram.
+`claude/skills/*` → top-level `skills/*`, as a sibling of `payload/` (the other shared, agent-neutral source). `claude/` now holds only the Claude Code assets (the `CLAUDE.md` template, agent definitions, hooks, the settings fragment; the installer also renders some agents and hooks for Antigravity). See the `### Changed` entry in `CHANGELOG.md` under 1.0.0 for the full list of files touched, and `docs/arch/rule-delivery-architecture.md` for the updated source-to-consumer diagram.
 
 Nothing changes for an already-installed machine — the deployed target paths (`~/.claude/skills/`, `~/.gemini/config/skills/`) are identical before and after; re-running `install.sh` picks up the new source location automatically.
 

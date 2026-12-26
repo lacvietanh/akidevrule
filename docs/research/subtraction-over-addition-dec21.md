@@ -1,5 +1,7 @@
 # Subtraction over addition — conflict elimination, induced complexity, and inputs for the next corpus wave
 
+Status: amended 2026-12-26
+
 **Start time:** 2026-12-21
 
 **Initial purpose:** Distill the "subtraction over addition" systems philosophy from a real multi-turn MCP web-chat failure (and its subject matter: urban traffic paradoxes where removing capacity or options improves global throughput) into a durable research record for `AkiDevRule`, preparing the upcoming audit and improvement wave across `RULE-agent-behavior.md` (`agent`), `METHOD-deep-think.md` (`think`), `METHOD-audit-subtraction.md` (`subtract`), `METHOD-proportionality.md` (`proportion`), and `METHOD-audit-flow.md` (`flow`). Context: `AkiDevRule` working tree at `119e32d` (post-`3.9.0`), with `payload/RULE-agent-behavior.md` at `23,290 B` (`710 B` under the `24,000 B` Antigravity per-file cap), `payload/GEMINI.md` at `12,943 B`, `skills/akirule/SKILL.md` at `19,128 B`, and `21` payload files totaling `278,025 B`.
@@ -82,3 +84,13 @@ The corpus's own measured history already exhibits all four effects above:
 - **No action on `payload/` or `skills/` in this round:** Deliberate preparation record ordered by the owner to establish the theoretical and empirical spine before modifying any rule or method file.
 - **Follow-up:** Seed the upcoming subtraction-first audit and refactor wave targeting `agent`, `think`, `subtract`, `proportion`, and `flow` under a net-zero/net-negative resident byte budget and zero new `METHOD-*.md` files.
 - **Cross-references:** `docs/index.md`, `docs/arch/corpus-map.md`.
+
+## Amendments
+
+- 2026-12-26 · § 4: the six candidates are settled, so the table is no longer open work.
+  1. Core and `GEMINI.md`, net-zero rule: not adopted. A strict byte balance can push out a line that still holds. The repo's `CLAUDE.md` already budgets lines by the count of real violations and asks two questions before any machine; `think.B2` says that more text does not fix a rule that was written and not followed.
+  2. `think`, conflict check and absorption channel: the conflict check is `think.B2` Flow (which guards exist only because the flow is badly shaped). The absorption channel is now a question of `think.B4` Simplification, and every round ends with it (`think.A2`).
+  3. `subtract`: `B1` has a row for instruction files, skills, prompts and tool descriptions; `B3` asks what carries a removed protection afterwards.
+  4. `proportion.B3`: done on 2026-12-25 as point-and-call: a reminder is a question at the act, never enforcement.
+  5. `flow`: no change. `flow.B4` and `flow.B5` already ask which guard taxes every normal run and where one path carries too many modes.
+  6. Repo `CLAUDE.md`, delivery against compliance: done by "Point-and-call before a machine" and `docs/ref/keyword-audit.md`.

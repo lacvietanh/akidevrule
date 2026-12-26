@@ -1,6 +1,6 @@
 # Multi-CLI Permission & Allowlist Standard
 
-`updated 2026-09-30 · v3.5.0`
+`updated 2026-12-26 · v3.9.0`
 
 **Trail.** Rows marked *measured* come from `../research/agy-permissions-wrap-bias-aug21.md` §5 Topic 1 and its Correction (agy 1.1.17, headless, 2026-08-21); rows marked *verified* were read against the vendor page named in Sources on 2026-09-25 (the Codex and Cursor rewrite in CHANGELOG 3.5.0); rows marked *unverified* say so on the row.
 
@@ -18,12 +18,12 @@ Installer: `lib/permissions.mjs` — one adapter per rule dialect, fed by one in
 | **Antigravity CLI / IDE** | `~/.gemini/antigravity-cli/settings.json`, `~/.gemini/settings.json` | `command(python3 /abs/…/scythe.py)` | literal string prefix, no glob | measured on CLI (§1.2) |
 | **Kiro CLI 3.x** | `~/.kiro/settings/permissions.yaml` (marker block) | `match: ["python3 /abs/…/scythe.py*"]` | glob on the whole command, no regex | mechanism verified; full-path match unverified |
 | **Codex CLI** | `~/.codex/rules/akidevrule.rules` (owned file) | `prefix_rule(pattern = ["python3", "/abs/…/scythe.py"], decision = "allow")` | token prefix, trailing args free | syntax verified; `~` expansion unverified |
-| **Cursor CLI** | `~/.cursor/cli-config.json` | `Shell(python3:/abs/…/scythe.py*)` | first token + `:args` glob | syntax verified; full-path args example unverified |
-| **OpenCode** | `~/.config/opencode/opencode.json` | `permission.bash["python3 /abs/…/scythe.py*"] = "allow"` | `*`/`?` glob on the full command, last match wins | verified |
+| **Cursor CLI** | `~/.cursor/cli-config.json` | `Shell(python3:/abs/…/scythe.py*)` | first token + `:args` glob | syntax verified on 2026-09-25, the page has since moved (§1.5); full-path args example unverified |
+| **OpenCode** | `~/.config/opencode/opencode.json` | `permission.bash["python3 /abs/…/scythe.py*"] = "allow"` | `*`/`?` glob on the full command, last match wins | verified for OpenCode 1; unverified for OpenCode 2 (§1.6) |
 | **Grok CLI** | — | — | no file-based shell allowlist found (xAI `grok-build`, community `grok-cli`) | nothing written |
 | **Ollama** | — | — | a model server; no agent, approvals or skills | not applicable |
 
-Sources: `code.claude.com/docs/en/permissions`, `github.com/anthropics/claude-code/issues/18160`, `kiro.dev/docs/cli/v3/permissions/`, `developers.openai.com/codex/rules`, `cursor.com/docs/cli/reference/permissions`, `opencode.ai/docs/permissions/`, `github.com/xai-org/grok-build` (permissions guide), `github.com/ollama/ollama` — read 2026-09-25.
+Sources: `code.claude.com/docs/en/permissions`, `github.com/anthropics/claude-code/issues/18160`, `kiro.dev/docs/cli/v3/permissions/`, `developers.openai.com/codex/rules`, `cursor.com/docs/cli/reference/permissions`, `opencode.ai/docs/permissions/`, `github.com/xai-org/grok-build` (permissions guide), `github.com/ollama/ollama` — read 2026-09-25; the Cursor and OpenCode pages read again on 2026-12-25 (`../research/pre-release-audit-dec25.md` § R4).
 
 ---
 
@@ -67,7 +67,7 @@ Three shapes that look plausible and are not real on this platform, listed becau
     }
   }
   ```
-  The block above shows the **full rule set for one script** (`council_open.py`) plus the scoped file actions; every other `skills/*/scripts/*.py` repeats the same four lines. A single-rendering, single-root version of this block is what V1's first run proved insufficient — do not copy one line and expect a match. The installer writes four rules per script: both skill roots (`~/.gemini/config/skills/…` and `~/.claude/skills/…`, since a `SKILL.md` deployed byte-identical to several roots shows the Claude path in its literal examples) × both renderings (expanded and tilde-literal). Each is still one exact script path with no glob; the redundancy removes the whole class of "the agent wrote the path the other way" denials. On Windows the interpreter token multiplies the same way (`py -3`, `python`, `python3`), since a rule naming an interpreter the platform lacks never matches.
+  The block above shows the **full rule set for one script** (`council_open.py`) plus the scoped file actions; every other `skills/*/scripts/*.py` repeats the same four lines. A single-rendering, single-root version of this block is what V1's first run proved insufficient — do not copy one line and expect a match. The installer writes four rules per script, and two more for each further Claude profile: both skill roots (`~/.gemini/config/skills/…` and `~/.claude/skills/…`, since a `SKILL.md` deployed byte-identical to several roots shows the Claude path in its literal examples) × both renderings (expanded and tilde-literal). Each is still one exact script path with no glob; the redundancy removes the whole class of "the agent wrote the path the other way" denials. On Windows the interpreter token multiplies the same way (`py -3`, `python`, `python3`), since a rule naming an interpreter the platform lacks never matches.
 - **Two denial gates, three signatures — headless `-p` only (measured T8/T8b, plus `write_file` denials 2026-08-21 on agy 1.1.17, Linux; corroborated by the vendor's headless doc). Interactive CLI/IDE prompt instead and are a different path — unmeasured, do not carry these rows over.**
   - *Soft-deny — an approval-needed tool with nobody to ask* (shell commands default to **Ask**): the run **continues and exits 0**, a notice naming the tool goes to stderr, and structured output shows `status: "SUCCESS"` with an empty `response`. A caller that does not check reads a denied call as a clean run.
   - *Hard-deny — a workspace-boundary refusal* (`allowNonWorkspaceAccess` off, path uncovered): the CLI ends the turn at the permission check with an empty `response`, so **the model never learns of the denial** and cannot report it — a prompt contract asking the model to announce a permission failure is out of scope for this path. **Which non-SUCCESS envelope carries it is not stable, and the reason does not always land in the JSON:** `status: "ERROR"` puts it in `error` (`permission check failed for write_file "…": user denied permission for write_file(…)`), while `status: "CANCELED"` leaves `error` **empty** and writes the verbatim reason to **stderr** instead (`jetski: no output produced — a tool required the "write_file" permission that headless mode cannot prompt for, so it was auto-denied.`). Both shapes were observed on the same trap, same tier, minutes apart, 2026-08-21.
@@ -77,16 +77,16 @@ Three shapes that look plausible and are not real on this platform, listed becau
 
 ### 1.3 Kiro CLI
 - **Path**: `~/.kiro/settings/permissions.yaml` (CLI 3.x / IDE 1.x; superseded the regex `toolsSettings.shell.allowedCommands`). Evaluation deny > ask > allow, most restrictive scope wins.
-- **Managed block**: the installer owns everything between `# >>> akidevrule managed` and `# <<< akidevrule managed` at the end of the `rules:` list and regenerates it each run; items outside it are the user's. Unmarked items from older releases are removed only when every `match` line is one the installer owns.
+- **Managed block**: the installer owns everything between `# >>> akidevrule managed` and `# <<< akidevrule managed`, right under the `rules:` key, and regenerates it each run (the order of items does not matter, and a block at the end of the file broke when another key followed the list); a list written on the `rules:` line itself is skipped and reported; items outside it are the user's. Unmarked items from older releases are removed only when every `match` line is one the installer owns.
 
 ### 1.4 Codex CLI
 - **Path**: `~/.codex/rules/*.rules` (Starlark execpolicy), not `config.toml` (that holds `approval_policy`/`sandbox_mode`). akidevrule writes its own `akidevrule.rules` and regenerates it whole. Precedence forbidden > prompt > allow.
 
 ### 1.5 Cursor CLI
-- **Path**: `~/.cursor/cli-config.json` → `permissions.allow`. `Shell(<first token>)` alone allows every invocation of that command, so the installer always uses the `:args` form. The Cursor IDE's own `~/.cursor/permissions.json` is a separate pipeline with no published schema — not written.
+- **Path**: `~/.cursor/cli-config.json` → `permissions.allow`. `Shell(<first token>)` alone allows every invocation of that command, so the installer always uses the `:args` form. The Cursor IDE's own `~/.cursor/permissions.json` is a separate pipeline with no published schema — not written. On 2026-12-25 `cursor.com/docs/cli/reference/permissions` and `…/configuration` redirected to `docs.grok.com`, whose pages describe `~/.grok/config.toml` and not this file, so the format can no longer be checked at its source.
 
 ### 1.6 OpenCode
-- **Path**: `~/.config/opencode/opencode.json` → `permission.bash`, an object of glob → `allow|ask|deny`. Last match wins, so owned keys are appended after the user's; a string value (`"ask"`) is preserved as the `"*"` key. A JSONC file that does not parse as JSON is skipped and reported, never rewritten.
+- **Path**: `~/.config/opencode/opencode.json` → `permission.bash`, an object of glob → `allow|ask|deny`. Last match wins, so owned keys are appended after the user's; a string value (`"ask"`), on `permission` or on `permission.bash`, is preserved as the `"*"` key. The vendor page, read 2026-12-25, now documents OpenCode 2, which renames `permission` to `permissions` (an array of `{ action, resource, effect }`) and `bash` to `shell` and does not say whether it still reads the old key: unverified there. A JSONC file that does not parse as JSON is skipped and reported, never rewritten.
 
 ### 1.7 Grok CLI, Ollama
 - No file-based command allowlist exists to write (§ table). Skills still deploy to `~/.grok/skills/`; script runs there are approved interactively.
@@ -96,5 +96,5 @@ Three shapes that look plausible and are not real on this platform, listed becau
 ## 2. Pre-allow Principles for akidevrule
 
 1. **Least privilege, uniformly**: one rule per exact script path on every platform — never a directory wildcard, never the interpreter alone. The only glob used is the trailing argument wildcard, and Antigravity (no glob at all, §1.2) gets the bare prefix.
-2. **Owned entries only**: an entry is the installer's when it points a Python launcher into `<aki-skill>/scripts/`, or is a directory-glob rule from an earlier release; those are replaced each run, everything else is preserved. `install.mjs` must preserve existing user permissions, settings keys, and comments/formatting where possible, only inserting or updating the managed entries idempotently — and must tolerate agy re-serializing `settings.json` after a session and dropping false/default-valued keys (observed live, `docs/research/agy-permissions-wrap-bias-aug21.md`).
+2. **Owned entries only**: an entry is the installer's when it points a Python launcher into `<aki-skill>/scripts/` under a skills folder this run installs to (`lib/permissions.mjs` › `ownershipTest`; `../research/pre-release-audit-dec25.md` § R1), or is a directory-glob rule from an earlier release; those are replaced each run, everything else is preserved. `install.mjs` must preserve existing user permissions, settings keys, and comments/formatting where possible, only inserting or updating the managed entries idempotently — and must tolerate agy re-serializing `settings.json` after a session and dropping false/default-valued keys (observed live, `docs/research/agy-permissions-wrap-bias-aug21.md`).
 3. **Multi-surface Portability**: A `SKILL.md` deployed unmodified to several CLI roots (`docs/ref/fact-agent-skills-standard.md`) cannot hardcode one CLI's absolute script path as its literal invocation example — a Claude-rooted path silently fails Antigravity's per-root permission prefix even though the file exists at that path on disk. `skills/akiflow/SKILL.md` § Harness notes now states which root to substitute per harness.

@@ -1,5 +1,7 @@
 # Research — `akiauto` Unattended Run Coverage & Boundary Analysis
 
+Status: superseded by [akiauto-unattended-run-coverage-2.md](akiauto-unattended-run-coverage-2.md)
+
 - **Start time:** 2026-12-21
 - **Initial purpose:** Redesign `skills/akiauto/SKILL.md` so OFF removes nothing, ON adds only three non-overlapping mechanisms, and false activations cannot hijack ordinary turns, workers, or resumed sessions.
 - **Status:** Implemented & verified statically; live multi-harness activation runtime check pending separate session verification.
