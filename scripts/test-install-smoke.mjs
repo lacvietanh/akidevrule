@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const sandbox = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "akidevrule-smoke-"));
@@ -78,10 +78,13 @@ require("node:dns").lookup("example.com", (error) => {
     const result = spawnSync(process.execPath, ["install.mjs", ...args], { cwd: process.cwd(), env: { ...childEnv, ...env }, encoding: "utf8" });
     if (result.error || result.status !== 0) throw new Error(result.error || result.stdout + result.stderr);
   };
-  write(path.join(primary, "settings.json"), JSON.stringify({ unrelated: true }));
+  const ownHook = { type: "command", command: "node /own/hook.mjs" };
+  const besideOurs = (name) => [{ matcher: "Bash", hooks: [{ type: "command", command: `node "/old/hooks/${name}.mjs"` }, ownHook] }];
+  write(path.join(primary, "settings.json"), JSON.stringify({ unrelated: true, hooks: { SessionStart: besideOurs("aki-update-check"), PreToolUse: besideOurs("aki-route-guard"), Stop: besideOurs("aki-ask") } }));
   write(path.join(primary, "skills", "other", "SKILL.md"), "other\n");
   write(path.join(primary, "agents", "other.md"), "other\n");
   write(path.join(gemini, "GEMINI.md"), "# my unmanaged gemini\n");
+  write(path.join(primary, "CLAUDE.md"), "# my own claude rules\n");
   write(path.join(gemini, "config", "agents", "other-agent", "agent.md"), "other\n");
   write(path.join(gemini, "config", "agents", "aki-challenger", "agent.md"), "hand-made\n");
   write(path.join(envProfile, "settings.json"), JSON.stringify({ environmentProfile: true }));
@@ -91,10 +94,50 @@ require("node:dns").lookup("example.com", (error) => {
   run([]);
   const keptGemini = fs.readdirSync(gemini).filter((n) => n.startsWith("GEMINI.md.akidevrule-backup-"));
   if (keptGemini.length !== 1 || fs.readFileSync(path.join(gemini, keptGemini[0]), "utf8") !== "# my unmanaged gemini\n") throw new Error(`unmanaged GEMINI.md kept backup did not survive 2 installs: ${keptGemini}`);
+  const keptClaude = fs.readdirSync(primary).filter((n) => n.startsWith("CLAUDE.md.akidevrule-backup-"));
+  if (keptClaude.length !== 1 || fs.readFileSync(path.join(primary, keptClaude[0]), "utf8") !== "# my own claude rules\n") throw new Error(`the user's own CLAUDE.md did not survive 2 installs as one kept backup: ${keptClaude}`);
+  fs.appendFileSync(path.join(primary, "CLAUDE.md"), "- a line of my own below the import\n");
   run([], { CLAUDE_CONFIG_DIR: envProfile });
+  const keptLines = fs.readdirSync(primary).filter((n) => n.startsWith("CLAUDE.md.akidevrule-backup-") && fs.readFileSync(path.join(primary, n), "utf8").endsWith("- a line of my own below the import\n"));
+  if (keptLines.length !== 1) throw new Error(`a line the user added below the installed CLAUDE.md must survive the next install in one kept backup, found ${keptLines.length}`);
+  const record = path.join(home, ".aki", "akidevrule", ".written.json");
+  for (const file of [path.join(primary, "CLAUDE.md"), path.join(gemini, "GEMINI.md")]) {
+    const keptOf = () => fs.readdirSync(path.dirname(file)).filter((n) => n.startsWith(`${path.basename(file)}.akidevrule-backup-`)).map((n) => fs.readFileSync(path.join(path.dirname(file), n), "utf8"));
+    const survives = (text, when) => {
+      const before = keptOf().length;
+      write(file, text);
+      run([]);
+      if (!keptOf().includes(text) || keptOf().length !== before + 1) throw new Error(`${path.basename(file)} ${when}: the next install must keep that text in one backup`);
+      run([]);
+      if (keptOf().length !== before + 1) throw new Error(`${path.basename(file)} as an install wrote it must leave no backup behind`);
+    };
+    const installed = fs.readFileSync(file, "utf8");
+    survives("my line above everything\n" + installed, "with a line above the title");
+    survives(installed.replace("\n\n", "\n\nmy line in the middle\n\n"), "with a line in the middle");
+    const undated = `${file}.akidevrule-backup-20260101-000000`;
+    write(undated, "my text, saved by 3.9.0\n");
+    write(`${file}.akidevrule-backup-20260102-000000`, "a later one\n");
+    removeOwned(record);
+    survives(installed, "from a release that kept no record of what it wrote");
+  }
+  if (process.platform !== "win32") {
+    const linkedProfile = path.join(home, ".claude-linked");
+    write(path.join(linkedProfile, "settings.json"), "{}\n");
+    fs.symlinkSync(path.join(primary, "CLAUDE.md"), path.join(linkedProfile, "CLAUDE.md"));
+    const copies = () => [primary, linkedProfile].flatMap((dir) => fs.readdirSync(dir)).filter((n) => n.startsWith("CLAUDE.md.akidevrule-backup-")).length;
+    const before = copies();
+    run([]);
+    run([]);
+    if (copies() !== before) throw new Error("two profiles that share one CLAUDE.md through a link must not leave a copy at every install");
+    removeOwned(linkedProfile);
+  }
   run(["--claude-dir", flagProfile]);
   for (const file of [path.join(primary, "CLAUDE.md"), path.join(envProfile, "CLAUDE.md"), path.join(flagProfile, "CLAUDE.md"), path.join(home, ".aki", "akidevrule", "RULE-agent-behavior.md"), path.join(primary, "hooks", "aki-route-guard.mjs"), path.join(primary, "hooks", "aki-compact-reread.mjs"), path.join(primary, "hooks", "aki-ask.mjs"), path.join(primary, "hooks", "aki_shell.mjs")]) if (!fs.existsSync(file)) throw new Error(`missing ${file}`);
   const hooksCfg = JSON.parse(fs.readFileSync(path.join(primary, "settings.json"))).hooks;
+  for (const event of ["SessionStart", "PreToolUse", "Stop"]) {
+    const own = hooksCfg[event].filter((e) => e.hooks.some((h) => h.command === ownHook.command));
+    if (JSON.stringify(own) !== JSON.stringify([{ matcher: "Bash", hooks: [ownHook] }])) throw new Error(`a user's hook that shared an entry with ours on ${event} was lost or changed: ${JSON.stringify(own)}`);
+  }
   const attribution = JSON.parse(fs.readFileSync(path.join(primary, "settings.json"))).attribution;
   if (!attribution || attribution.commit !== "" || attribution.pr !== "" || attribution.sessionUrl !== false) throw new Error(`attribution not turned off: ${JSON.stringify(attribution)}`);
   if (!hooksCfg.SessionStart.some((e) => e.matcher === "compact" && e.hooks.some((h) => h.command.includes("aki-compact-reread")))) throw new Error("compact SessionStart hook not registered");
@@ -196,29 +239,83 @@ require("node:dns").lookup("example.com", (error) => {
   if (fs.existsSync(path.join(home, ".codex"))) throw new Error("~/.codex must not be created by an install");
   const codexHome = path.join(home, ".codex");
   write(path.join(codexHome, "AGENTS.md"), "# my own codex notes\nkeep me\n");
-  write(path.join(codexHome, "config.toml"), "model = \"x\"\n\n[mcp_servers.demo]\ncommand = \"demo\"\n");
+  const codexPrompt = 'developer_instructions = """\nMy prompt\nproject_doc_max_bytes = 5\n[Rules]\nbe brief\n"""\n';
+  write(path.join(codexHome, "config.toml"), codexPrompt + "model = \"x\"\n\n[projects.\"/work/demo app\"]\ntrust_level = \"trusted\"\n\nproject_doc_max_bytes = 131072 # akidevrule: written inside the table by 3.9.0\n\n[mcp_servers.demo]\ncommand = \"demo\"\n");
   run([]);
   run([]);
   const agentsMd = fs.readFileSync(path.join(codexHome, "AGENTS.md"), "utf8");
   if (!agentsMd.startsWith("# my own codex notes\nkeep me\n") || (agentsMd.match(/>>> akidevrule managed/g) || []).length !== 1 || !agentsMd.includes("## Routes") || !agentsMd.includes("### B7.")) throw new Error("Codex managed block missing, duplicated, or user text lost");
-  const codexCfg = fs.readFileSync(path.join(codexHome, "config.toml"), "utf8");
-  if (!/^project_doc_max_bytes = \d+/m.test(codexCfg) || codexCfg.indexOf("project_doc_max_bytes") > codexCfg.indexOf("[mcp_servers.demo]") || (codexCfg.match(/project_doc_max_bytes/g) || []).length !== 1 || !codexCfg.includes("model = \"x\"")) throw new Error("Codex project_doc_max_bytes not written once before the first table");
+  const codexText = fs.readFileSync(path.join(codexHome, "config.toml"), "utf8");
+  const codexCfg = codexText.slice(codexPrompt.length);
+  if (!/^project_doc_max_bytes = \d+/m.test(codexCfg) || codexCfg.indexOf("project_doc_max_bytes") > codexCfg.indexOf("[projects.") || !codexCfg.includes("trust_level = \"trusted\"") || !codexCfg.includes("[mcp_servers.demo]\ncommand = \"demo\"") || (codexCfg.match(/project_doc_max_bytes/g) || []).length !== 1 || !codexText.startsWith(codexPrompt + "model = \"x\"")) throw new Error("Codex project_doc_max_bytes not written once before the first table");
   const customCodex = path.join(home, "codex-custom");
   const customXdg = path.join(home, "xdg-custom");
   fs.mkdirSync(customCodex, { recursive: true });
   fs.mkdirSync(path.join(customXdg, "opencode"), { recursive: true });
   run([], { CODEX_HOME: customCodex, XDG_CONFIG_HOME: customXdg });
   if (!fs.existsSync(path.join(customCodex, "AGENTS.md")) || !fs.existsSync(path.join(customCodex, "rules", "akidevrule.rules")) || !fs.existsSync(path.join(customXdg, "opencode", "opencode.json"))) throw new Error("custom CODEX_HOME or XDG_CONFIG_HOME pre-allow missing");
+  const spacedHome = path.join(home, "a b");
+  const spaced = (...parts) => path.join(spacedHome, ...parts);
+  const spacedEnv = { HOME: spacedHome, USERPROFILE: spacedHome, XDG_CONFIG_HOME: spaced(".config") };
+  const grantFiles = [spaced(".claude", "settings.json"), spaced(".gemini", "settings.json"), spaced(".kiro", "settings", "permissions.yaml"), spaced(".config", "opencode", "opencode.json")];
+  write(grantFiles[1], "{}\n");
+  write(grantFiles[2], "rules: []\nversion: 1\n");
+  write(grantFiles[3], JSON.stringify({ permission: "ask" }));
+  run([], spacedEnv);
+  const grantsAfterFirst = grantFiles.map((file) => fs.readFileSync(file, "utf8"));
+  run([], spacedEnv);
+  grantFiles.forEach((file, i) => { if (fs.readFileSync(file, "utf8") !== grantsAfterFirst[i]) throw new Error(`a second install under a home folder with a space changed ${file}`); });
+  if (!grantsAfterFirst[2].startsWith("rules:\n# >>> akidevrule managed") || !grantsAfterFirst[2].endsWith("    effect: allow\n# <<< akidevrule managed\nversion: 1\n")) throw new Error(`the Kiro block must stand under rules:, before the user's next key: ${grantsAfterFirst[2]}`);
+  if (JSON.parse(grantsAfterFirst[3]).permission["*"] !== "ask") throw new Error("OpenCode's one-word permission was dropped instead of kept as its default");
+  const { applyHarnessPreAllow, listSkillScripts, ownershipTest } = await import(pathToFileURL(path.join(REPO_ROOT, "lib", "permissions.mjs")));
+  const dialects = (...parts) => path.join(home, "dialects", ...parts);
+  const dialectDirs = Object.fromEntries(["gemini", "kiro", "codex", "cursor", "opencode"].map((name) => [name, dialects(name)]));
+  const kiroFile = dialects("kiro", "settings", "permissions.yaml");
+  for (const dir of Object.values(dialectDirs)) fs.mkdirSync(dir, { recursive: true });
+  write(kiroFile, "rules: # mine\r\n- capability: fs\r\n  effect: deny\r\nversion: 1\r\n");
+  const preAllow = () => applyHarnessPreAllow({
+    home,
+    isWin: true, // three launchers, `py -3` among them
+    scripts: listSkillScripts(path.join(REPO_ROOT, "skills")),
+    akiSkillNames: fs.readdirSync(path.join(REPO_ROOT, "skills")),
+    claudeSkillRoots: [path.join(primary, "skills"), path.join(home, "OneDrive - Work", ".claude", "skills")],
+    dirs: { ...dialectDirs, geminiSkills: dialects("gemini", "skills"), kiroSkills: dialects("kiro", "skills"), agentsSkills: dialects("agents", "skills") },
+  }, { backup() {}, writeText: write });
+  const firstGrants = preAllow();
+  if (firstGrants.length !== 6 || firstGrants.some((row) => row.error || !row.changed)) throw new Error(`the script grants were not written in every dialect: ${JSON.stringify(firstGrants)}`);
+  const regranted = preAllow().filter((row) => row.error || row.changed);
+  if (regranted.length) throw new Error(`a second run must recognise its own grants, py -3 and a profile folder with a space included: ${JSON.stringify(regranted)}`);
+  const kiroText = fs.readFileSync(kiroFile, "utf8");
+  if (!kiroText.startsWith("rules: # mine\n# >>> akidevrule managed") || !/\n- capability: shell\n  match:\n(?: {4}- ".*"\n)+ {2}effect: allow\n# <<< akidevrule managed\n- capability: fs\n {2}effect: deny\nversion: 1\n$/.test(kiroText)) throw new Error(`the Kiro items must take the indentation of the user's own: ${kiroText}`);
+  const isOwned = ownershipTest({ roots: [path.join(primary, "skills")], skillNames: ["akiflow"], home });
+  const script = "~/.claude/skills/akiflow/scripts/scythe.py";
+  for (const own of [`Bash(python3 ${script}*)`, `command(python3 ${script})`, `Shell(py:-3 ${script}*)`, `python3 ${path.join(primary, "skills", "akiflow", "scripts", "scythe.py")}*`, "Bash(python3 ~/.claude/skills/*)", "command(python3 ~/.aki/akidevrule/agskills/**)"])
+    if (!isOwned(own)) throw new Error(`a grant an install wrote was not recognised: ${own}`);
+  for (const theirs of [`Bash(python3 /my/tool.py ${script})`, `Bash(ssh box python3 ${script}*)`, `Bash(python3 ${script.replace("akiflow", "mine")}*)`, "Bash(python3 /src/akidevrule/skills/akiflow/scripts/scythe.py*)", "Bash(python3 ~/work/skills/*)"])
+    if (isOwned(theirs)) throw new Error(`a rule of the user's own was taken for ours: ${theirs}`);
+  const refused = "python3 ~/.claude/skills/akiflow/scripts/scythe.py*";
+  const openCodeFile = dialects("opencode", "opencode.json");
+  write(openCodeFile, JSON.stringify({ permission: { bash: { [refused]: "deny" } } }));
+  preAllow();
+  if (JSON.parse(fs.readFileSync(openCodeFile, "utf8")).permission.bash[refused] !== "deny") throw new Error("a script the user denied in OpenCode was allowed by an install");
+  const kiroOutcome = (text) => {
+    write(kiroFile, text);
+    return { failed: Boolean(preAllow().find((row) => row.id === "kiro").error), after: fs.readFileSync(kiroFile, "utf8") };
+  };
+  const fromEmpty = kiroOutcome("{}\n");
+  if (fromEmpty.failed || !fromEmpty.after.startsWith("rules:\n# >>> akidevrule managed")) throw new Error(`an empty Kiro file written as {} must become a rule list: ${fromEmpty.after}`);
+  const inlineList = "rules:\n  []\n";
+  const fromInline = kiroOutcome(inlineList);
+  if (!fromInline.failed || fromInline.after !== inlineList) throw new Error(`a Kiro list that is no block list must be reported and left alone: ${fromInline.after}`);
   if (!JSON.parse(fs.readFileSync(path.join(primary, "settings.json"))).unrelated || !fs.existsSync(path.join(primary, "skills", "other", "SKILL.md")) || !fs.existsSync(path.join(primary, "agents", "other.md"))) throw new Error("unrelated Claude content changed");
   const ag = JSON.parse(fs.readFileSync(path.join(gemini, "settings.json")));
-  if (!ag.unrelated || ag.permissions.allowNonWorkspaceAccess !== true || ag.permissions.agentMode !== true || !ag.permissions.trustedWorkspaces.includes(home)) throw new Error("Antigravity permission fields did not persist");
+  if (Object.keys(ag).join() !== "unrelated,permissions" || Object.keys(ag.permissions).join() !== "allow") throw new Error(`an install may add only permissions.allow to Antigravity settings, found ${JSON.stringify({ ...ag, permissions: Object.keys(ag.permissions) })}`);
   const agCli = JSON.parse(fs.readFileSync(agCliSettings));
-  const allowBeforeFieldOnlyUpdate = JSON.stringify(agCli.permissions.allow);
-  agCli.permissions.agentMode = false;
-  write(agCliSettings, JSON.stringify(agCli));
+  const ownAccess = { allowNonWorkspaceAccess: false, agentMode: false, trustedWorkspaces: ["/my/project"] };
+  const agCliOwn = { ...agCli, ...ownAccess, permissions: { ...agCli.permissions, ...ownAccess } };
+  write(agCliSettings, JSON.stringify(agCliOwn));
   run([]);
-  const agCliAfterFieldOnlyUpdate = JSON.parse(fs.readFileSync(agCliSettings));
-  if (agCliAfterFieldOnlyUpdate.permissions.agentMode !== true || JSON.stringify(agCliAfterFieldOnlyUpdate.permissions.allow) !== allowBeforeFieldOnlyUpdate) throw new Error("Antigravity field-only update changed an allowlist or did not persist");
+  if (JSON.stringify(JSON.parse(fs.readFileSync(agCliSettings))) !== JSON.stringify(agCliOwn)) throw new Error("a reinstall changed the user's own Antigravity access settings or the allowlist");
   const snapshot = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const file = path.join(dir, entry.name);
     return entry.isDirectory() ? snapshot(file) : [[path.relative(home, file), fs.readFileSync(file).toString("base64")]];
@@ -228,6 +325,7 @@ require("node:dns").lookup("example.com", (error) => {
     const beforeFailure = JSON.stringify(snapshot(home));
     const failed = spawnSync(process.execPath, ["install.mjs", "--claude-dir", brokenProfile], { cwd: process.cwd(), env: { ...childEnv }, encoding: "utf8" });
     if (failed.error || failed.status === 0) throw new Error(`${label} did not fail`);
+    if (!failed.stderr.includes(file)) throw new Error(`${label}: the error does not name the file: ${failed.stderr}`);
     if (JSON.stringify(snapshot(home)) !== beforeFailure) throw new Error(`${label} preflight mutated a target`);
     write(file, "{}\n");
     run([]);
@@ -538,6 +636,13 @@ require("node:dns").lookup("example.com", (error) => {
   const linkedOut = runOut([]);
   if (!linkedOut.includes(`${linkedSkill} is a symlink`)) throw new Error("a symlinked skill folder was not reported as left alone");
   if (fs.readdirSync(ownFolder).join() !== "mine.txt" || fs.readFileSync(path.join(ownFolder, "mine.txt"), "utf8") !== "mine\n") throw new Error(`installer wrote or deleted through a symlinked skill folder: ${fs.readdirSync(ownFolder)}`);
+  if (process.platform !== "win32") {
+    const stubs = path.join(home, "stub-bin");
+    write(path.join(stubs, "npx"), '#!/bin/sh\necho "npx $*"\n');
+    fs.chmodSync(path.join(stubs, "npx"), 0o755);
+    const piped = spawnSync("/bin/bash", ["-s", "--", "--check"], { cwd: REPO_ROOT, input: fs.readFileSync(path.join(REPO_ROOT, "install.sh")), env: { ...childEnv, PATH: [stubs, path.dirname(process.execPath), childEnv.PATH].join(path.delimiter) }, encoding: "utf8" });
+    if (piped.status !== 0 || piped.stdout !== "npx --yes @akinet/akidevrule@latest --check\n") throw new Error(`install.sh read from a pipe must hand over to npx: ${piped.status} ${piped.stdout}${piped.stderr}`);
+  }
   const relativeHome = spawnSync(process.execPath, [path.join(REPO_ROOT, "install.mjs")], { cwd: sandbox, env: { ...childEnv, HOME: "relative-home", USERPROFILE: "relative-home" }, encoding: "utf8" });
   if (relativeHome.status !== 1 || !relativeHome.stderr.includes("home folder") || fs.readdirSync(sandbox).sort().join() !== "home,tmp") throw new Error(`a relative HOME must stop the installer before any write: ${relativeHome.status} ${relativeHome.stderr} ${fs.readdirSync(sandbox)}`);
   console.log(`OK: installer smoke passed on ${process.platform}`);

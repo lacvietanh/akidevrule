@@ -218,4 +218,62 @@ with tempfile.TemporaryDirectory() as td:
     assert r.returncode == 0 and "pruned: 1 stale" in r.stdout, f"council_open must prune exactly the stale room: {r.returncode} {r.stdout}{r.stderr}"
     assert not stale_room.exists() and all((d / "mine.txt").is_file() for d in foreign_dirs), f"council_open pruned outside its own rooms: {[str(d) for d in foreign_dirs if not d.exists()]}"
 
+    # 8. A4 ship_gate.py: negated vs active not-verified, bold stripping, NFD Vietnamese, struck Q
+    sg_ok_nv = tmp / "sg_ok_nv.md"
+    write(sg_ok_nv, make_receipt(s7="S7 PASS — 3 touched flows exercised locally; 0 items not verified"))
+    r = run_py("ship_gate.py", [str(sg_ok_nv)])
+    assert r.returncode == 0, f"0 items not verified must pass: {r.returncode} {r.stdout}"
+    for label, kwargs in [
+        ("did_not_verify", {"s7": "S7 PASS — did not verify install on Linux"}),
+        ("not_bold_verified", {"s7": "S7 PASS — not **verified** at runtime"}),
+        ("nfd_chua_xac_minh", {"s7": "S7 PASS — chu\u031ba xa\u0301c minh tren Linux"}),
+        ("struck_q_still_unv", {"extra": "~~Q7 — still unverified~~\n"}),
+    ]:
+        sf = tmp / f"sg_{label}.md"
+        write(sf, make_receipt(**kwargs))
+        r = run_py("ship_gate.py", [str(sf)])
+        assert r.returncode == 1, f"ship_gate {label} must fail: {r.returncode} {r.stdout}"
+
+    # 9. E2 release_lint.py: empty [Unreleased] lookahead, active [Unreleased], newest shipped second in releases.json
+    rl_empty = tmp / "rl_empty"
+    write(rl_empty / "CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n\n## [1.1.0] - 2026-12-20\n### Added\n- Added a feature that affects operators and explains why it works.\n")
+    write(rl_empty / "app/data/releases.json", json.dumps([{"version": "1.1.0", "date": "2026-12-20", "title": "f", "changes": [{"type": "improved", "text": "x"}]}]))
+    r = run_py("release_lint.py", ["--latest", str(rl_empty)])
+    assert r.returncode == 0, f"empty [Unreleased] + matching 1.1.0 must pass: {r.returncode} {r.stdout}"
+    rl_miss = tmp / "rl_miss"
+    write(rl_miss / "CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n\n## [1.1.0] - 2026-12-20\n### Added\n- Added a feature that affects operators and explains why it works.\n\n## [1.0.0] - 2026-12-01\n### Fixed\n- Fixed an issue.\n")
+    write(rl_miss / "app/data/releases.json", json.dumps([{"version": "1.0.0", "date": "2026-12-01", "title": "old", "changes": [{"type": "improved", "text": "y"}]}]))
+    r = run_py("release_lint.py", ["--latest", str(rl_miss)])
+    assert r.returncode == 1 and "[PARITY]" in r.stdout, f"empty [Unreleased] missing 1.1.0 parity must fail: {r.returncode} {r.stdout}"
+    rl_act = tmp / "rl_act"
+    write(rl_act / "CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n### Added\n- Added an unreleased item describing before and after clearly for readers.\n\n## [1.1.0] - 2026-12-20\n### Fixed\n- Fixed a thing.\n\n## [1.0.0] - 2026-12-01\n### Fixed\n- Fixed another thing.\n")
+    write(rl_act / "app/data/releases.json", json.dumps([{"version": "1.0.0", "date": "2026-12-01", "title": "old", "changes": [{"type": "improved", "text": "y"}]}, {"version": "1.1.0", "date": "2026-12-20", "title": "new", "changes": [{"type": "improved", "text": "z"}]}]))
+    r = run_py("release_lint.py", ["--latest", str(rl_act)])
+    assert r.returncode == 0, f"active [Unreleased] + newest shipped second in releases.json must pass: {r.returncode} {r.stdout}"
+
+    # 10. E3 scythe.py: inline triple-backtick span must not blind [WRAP]/--refs, unterminated fenced comment at EOF
+    sc_dir = tmp / "sc_dir"
+    write(sc_dir / "doc.md", "Intro with ```foo``` inline\ncontinued wrapped line here\n")
+    r = run_py("scythe.py", [str(sc_dir / "doc.md")])
+    assert r.returncode == 1 and "[WRAP]" in r.stdout, f"inline ```foo``` must not blind [WRAP]: {r.returncode} {r.stdout}"
+    write(sc_dir / "ref.md", "Intro with ```foo``` inline\nSee bad.py:12 here\n")
+    r = run_py("scythe.py", ["--refs", str(sc_dir / "ref.md")])
+    assert r.returncode == 1 and "[REF-LINE]" in r.stdout, f"inline ```foo``` must not blind --refs: {r.returncode} {r.stdout}"
+    write(sc_dir / "eof.md", "# H\n\n```py\n# one\n# two\n# three\n")
+    r = run_py("scythe.py", [str(sc_dir / "eof.md")])
+    assert "[YAP]" in r.stdout, f"unterminated fenced comment block at EOF must flush [YAP]: {r.returncode} {r.stdout}"
+
+    # 11. A2 council_verify.py: NACK REMIND-1 fails, lead-relayed ACK REMIND-1 passes
+    def make_room(name, reply):
+        rm = tmp / name
+        write(rm / "chat.md", f"# room\n\n> Owner: \"do X\"\n\n### 10:00 lead #1\n[RULES] agent\nFACT: anchored\nREMIND-1 fix it\n\n### 10:01 lead #2\n{reply}\n")
+        write(rm / "checklist.md", "# checklist\n- [ ] REQ-1: do X\n### ITEM 1\ncovers: REQ-1\nowner: lead\n")
+        return rm
+    rm_nack = make_room("rm_nack", "NACK REMIND-1 cannot")
+    r = run_py("council_verify.py", [str(rm_nack)])
+    assert r.returncode == 1 and "FAIL reminders" in r.stdout, f"NACK REMIND-1 must fail: {r.returncode} {r.stdout}"
+    rm_ack = make_room("rm_ack", "Relaying worker: ACK REMIND-1 fixed")
+    r = run_py("council_verify.py", [str(rm_ack)])
+    assert "PASS reminders" in r.stdout, f"lead-relayed ACK REMIND-1 must pass reminders: {r.returncode} {r.stdout}"
+
 print("OK: all Python linter unit probes passed")

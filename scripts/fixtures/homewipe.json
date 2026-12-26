@@ -47,5 +47,10 @@
   {"name": "js-name-rebound-to-own-temp", "file": "src/clean.mjs", "text": "function a() {\n  const dir = os.homedir();\n  return dir;\n}\nfunction b() {\n  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'x-'));\n  fs.rmSync(dir, { recursive: true });\n}\n", "lines": []},
   {"name": "js-loop-name-rebound-to-own-listing", "file": "src/clean.js", "text": "for (const name of fs.readdirSync(os.homedir())) console.log(name);\nconst work = fs.mkdtempSync(path.join(os.tmpdir(), 'x-'));\nfor (const name of fs.readdirSync(work)) fs.rmSync(path.join(work, name), { recursive: true });\n", "lines": []},
   {"name": "sh-name-rebound-to-own-temp", "file": "tools/clean.sh", "text": "#!/bin/sh\nWORK=\"$HOME\"\necho \"$WORK\"\nWORK=$(mktemp -d)\nrm -rf \"$WORK\"\n", "lines": []},
-  {"name": "js-unterminated-escapes", "file": "src/clean.js", "text": "remove('\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\n", "lines": []}
+  {"name": "js-unterminated-escapes", "file": "src/clean.js", "text": "remove('\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\n", "lines": []},
+  {"name": "sh-home-slash-quoted", "file": "tools/clean.sh", "text": "rm -rf \"$HOME/\"*\n", "lines": [1]},
+  {"name": "sh-home-adjacent-quotes", "file": "tools/clean.sh", "text": "rm -rf \"$HOME\"\"/\"*\n", "lines": [1]},
+  {"name": "sh-literal-home", "file": "tools/clean.sh", "text": "rm -rf '$HOME/'*\n", "lines": []},
+  {"name": "sh-home-mixed-child", "file": "tools/clean.sh", "text": "rm -rf \"$HOME\"/sub\"dir\"\n", "lines": []},
+  {"name": "sh-home-quoted-star", "file": "tools/clean.sh", "text": "rm -rf \"$HOME\"/\"*\"\n", "lines": []}
 ]
