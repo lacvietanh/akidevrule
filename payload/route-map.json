@@ -39,7 +39,7 @@
     "scriptBytes": 300000,
     "readers": "^(?:grep|egrep|fgrep|rg|ag|find|fd|which|whereis|type|man|head|tail|less|wc|sort|sed|awk|jq|diff|file|stat|du|tree|git|gh|ps|pgrep|pkill|kill|killall)(?:\\s|$)|^command -[vV](?:\\s|$)|^(?:npm|pnpm|yarn|bun|pip3?|uv|brew|apt|apt-get|cargo|gem|nvm|fnm|volta) (?:-\\S+ )*(?:install|i|add|remove|uninstall|update|upgrade|use|ls|list|info|view|show|why|outdated)(?:\\s|$)|^\\S+ (?:--version|--help)$",
     "workflows": ".github/workflows",
-    "quiet": ["echo", "printf", "cd", "ls", "cat", "pwd", "true", "set", "export", "exit", "test", "[", "[["],
+    "quiet": ["echo", "printf", "cd", "ls", "cat", "pwd", "true", "set", "export", "exit", "test", "[", "[[", "sleep", "wait", ":"],
     "envWords": ["env", "export", "unset"],
     "envNames": "^(?:HOME|USERPROFILE|TMPDIR|TMP|TEMP|XDG_\\w+|APPDATA|LOCALAPPDATA|PATH)$",
     "inline": {

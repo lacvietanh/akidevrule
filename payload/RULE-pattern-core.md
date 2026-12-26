@@ -58,14 +58,13 @@ Before adding a feature or fixing a bug in unfamiliar code, do a quick whole-flo
 1. **Flow** — what is the end-to-end path this change touches, start to end? (`METHOD-audit-flow.md`)
 2. **Reuse** — does this problem already have a solution elsewhere in the codebase? Reuse before reimplementing (`RULE-coding.md`: "prefer existing code and patterns").
 3. **Third instance** — is this the third occurrence of a shape? If so, extract now (Law 2).
-4. **Symptom vs shape** — am I patching a symptom? If three patches cluster at one transition, stop and reshape the flow (Law 8) rather than adding a fourth.
+4. **Symptom vs shape** — am I patching a symptom? If two patches already sit at one transition, stop and reshape the flow (Law 8) rather than adding a third.
 
 ### B3. Before introducing any new abstraction — critique gate
 No new shared layer, base module, or generalization ships without a quick `METHOD-deep-think.md` critique mini-pass:
-- **Subtract before you share** — must the duplicated thing exist at all? Packaging repetition is the second-best outcome; deleting it, or moving it somewhere it happens once by construction, is the first. Every bullet below silently assumes the code has to exist, so ask this one before them or the cheapest answer is never reached (`think.B4`).
+- **Subtract before you share** — must the duplicated thing exist at all? Packaging repetition is the second-best outcome; deleting it, or moving it somewhere it happens once by construction, is the first. Every bullet below silently assumes the code has to exist, so ask this one before them or the cheapest answer is never reached (`think.B4` Simplification).
 - **Steelman NOT abstracting** — is keeping the duplication actually cheaper here?
 - **Attack the abstraction** — one concrete way it could be the wrong shape, and how you'd know.
-- **Smaller first** — is the first version smaller than the imagined final one?
 
 ## C. Closure
 

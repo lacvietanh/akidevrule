@@ -15,9 +15,10 @@ import {
   realpathSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { join, dirname, basename, extname, relative, isAbsolute, sep } from "node:path";
+import { join, dirname, basename, extname, isAbsolute, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import readline from "node:readline";
 import {
   STATE_MISSING,
@@ -26,11 +27,12 @@ import {
   STATE_AHEAD,
   STATE_UNKNOWN,
   classifyState,
+  cmpSemver,
   fetchRemoteChangelog,
   localInstallPresent,
   parseChangelogVersion,
 } from "./claude/hooks/aki_version_check.mjs";
-import { applyHarnessPreAllow, claudeAllowRules, listSkillScripts, ownershipTest, recoverSkillRoots, replaceOwned, scriptInvocations } from "./lib/permissions.mjs";
+import { applyHarnessPreAllow, claudeAllowRules, listSkillScripts, ownershipTest, replaceOwned, scriptInvocations } from "./lib/permissions.mjs";
 
 // ---------------------------------------------------------------------------
 // Paths
@@ -56,6 +58,9 @@ const KIRO_SKILLS_DIR = join(HOME, ".kiro", "skills");
 const GROK_SKILLS_DIR = join(HOME, ".grok", "skills");
 const WORKBUDDY_SKILLS_DIR = join(HOME, ".workbuddy-ai", "skills");
 const SKILLS_SRC = join(REPO_ROOT, "skills");
+const REPO_URL = "https://github.com/lacvietanh/akidevrule";
+const FROM_SOURCE = isFile(join(REPO_ROOT, "CLAUDE.md")); // the npm package carries no root CLAUDE.md
+const INSTALL_COMMAND = FROM_SOURCE ? "node install.mjs" : "npx @akinet/akidevrule@latest";
 
 const OLD_SKILLS = ["akidoc-rules", "akidoc-flow-audit", "akidoc-techbiz-optimizer", "akiadvise"];
 
@@ -326,10 +331,46 @@ function writeTextLf(path, content) {
 }
 
 // ---------------------------------------------------------------------------
+// Instruction files (CLAUDE.md, GEMINI.md) — whole files a user also writes in, so what an install wrote there is on record
+// ---------------------------------------------------------------------------
+
+const WRITTEN_RECORD = join(INSTALL_ROOT, ".written.json"); // { real path: sha256 of the text the last install wrote there }
+const textHash = (text) => createHash("sha256").update(text).digest("hex");
+
+function writtenRecord() {
+  try {
+    return JSON.parse(readFileSync(WRITTEN_RECORD, "utf-8")) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+// True unless the file is exactly what the last install wrote: the user's own, edited since, or from a release that kept no record.
+function mayHoldUserText(path) {
+  const text = isFile(path) ? readFileSync(path, "utf-8") : "";
+  return text.trim() !== "" && writtenRecord()[realpathSync(path)] !== textHash(text);
+}
+
+function replaceInstructionFile(path, content, ownLinesPath) {
+  const kept = mayHoldUserText(path) ? backup(path, { keep: true }) : null;
+  writeTextLf(path, content);
+  writeTextLf(WRITTEN_RECORD, JSON.stringify({ ...writtenRecord(), [realpathSync(path)]: textHash(content) }, null, 2) + "\n");
+  if (!kept) return;
+  console.log(`  ⚠️  ${toTildePath(path)} was not the text an install is on record as having written; it was replaced and is kept in ${toTildePath(kept)}.`);
+  console.log(`      Move the lines of yours you still need into ${toTildePath(ownLinesPath)}, which no install touches, then delete that copy.`);
+}
+
+function replacementText(path) {
+  if (!isFile(path)) return `will ${greenBold("CREATE")}`;
+  return mayHoldUserText(path) ? `will ${yellowBold("REPLACE")} text that no install is on record as having written (a copy is kept beside it, *.akidevrule-backup-*${KEPT_SUFFIX})` : `will ${yellowBold("OVERWRITE")} the text the last install wrote`;
+}
+
+// ---------------------------------------------------------------------------
 // Git helpers
 // ---------------------------------------------------------------------------
 
 function git(repo, args) {
+  if (!existsSync(join(repo, ".git"))) return ""; // an npx copy inside another project's tree would answer with that project's commit
   try {
     const r = spawnSync("git", ["-C", repo, ...args], { encoding: "utf-8", timeout: 5000 });
     if (r.status === 0) return r.stdout.trim();
@@ -584,7 +625,20 @@ const CODEX_BLOCK_START = "<!-- >>> akidevrule managed: behavior floor + router,
 const CODEX_BLOCK_END = "<!-- <<< akidevrule managed -->";
 const CODEX_DOC_BUDGET = 131072; // Codex stops adding instruction files once global + project files reach project_doc_max_bytes (32 KiB by default); the managed block alone is larger
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const TOML_HEADER = /^[ \t]*\[\[?[ \t]*[\w.\-"' ]+[ \t]*\]\]?[ \t]*(#.*)?$/m; // a whole-line [table] or [[array]] header, not a nested-array line inside a multi-line value
+const TOML_KEY = String.raw`(?:[\w-]+|"(?:[^"\\\n]|\\.)*"|'[^'\n]*')`; // a bare or quoted key part: a quoted one may hold any character, as in [projects."/work/app"]
+const TOML_HEADER = new RegExp(String.raw`^[ \t]*\[\[?[ \t]*${TOML_KEY}(?:[ \t]*\.[ \t]*${TOML_KEY})*[ \t]*\]\]?[ \t]*(#.*)?$`, "m"); // a whole-line [table] or [[array]] header; a nested-array line of a multi-line value ends in a comma
+const CODEX_BUDGET_LINE = /^project_doc_max_bytes = \d+ # akidevrule: .*\r?\n?/gm;
+
+const TOML_TOKEN = /#[^\n]*|"""(?:\\[^]|[^\\])*?"""|'''[^]*?'''|"(?:[^"\\\n]|\\.)*"|'[^'\n]*'/g;
+
+// The same text with the content of its multi-line strings blanked out, every offset kept: a line in there is neither a header nor a key.
+const maskTomlStrings = (text) => text.replace(TOML_TOKEN, (token) => (/^("""|''')/.test(token) ? token.replace(/[^\n]/g, " ") : token));
+
+// Offset of the first table header, or the end of the text when there is none.
+function tomlTopEnd(text) {
+  const header = maskTomlStrings(text).search(TOML_HEADER);
+  return header === -1 ? text.length : header;
+}
 
 function codexInstructionBlock() {
   const preamble =
@@ -595,17 +649,21 @@ function codexInstructionBlock() {
   return [CODEX_BLOCK_START, preamble, floor, router, CODEX_BLOCK_END].join("\n\n") + "\n";
 }
 
-// Top-level TOML keys must precede the first table header, so the key is inserted before it, once, and only when absent.
+// Top-level TOML keys must precede the first table header, so the key goes there, only when absent; a copy 3.9.0 left inside a table has no effect and is removed.
 function ensureCodexDocBudget(blockBytes) {
   const cfg = join(CODEX_HOME, "config.toml");
-  const text = isFile(cfg) ? readFileSync(cfg, "utf-8") : "";
-  const firstTable = text.search(TOML_HEADER);
-  const top = (firstTable === -1 ? text : text.slice(0, firstTable)).replace(/\s*$/, "");
-  const m = top.match(/^\s*project_doc_max_bytes\s*=\s*(\d+)/m);
-  if (m) return { value: Number(m[1]), written: false, enough: Number(m[1]) >= blockBytes };
+  const before = isFile(cfg) ? readFileSync(cfg, "utf-8") : "";
+  const m = maskTomlStrings(before).slice(0, tomlTopEnd(before)).match(/^\s*project_doc_max_bytes\s*=\s*([\d_]+)/m);
+  if (m) {
+    const value = Number(m[1].replaceAll("_", ""));
+    return { value, written: false, enough: value >= blockBytes };
+  }
+  const text = before.replace(CODEX_BUDGET_LINE, "");
+  const firstTable = tomlTopEnd(text);
+  const top = text.slice(0, firstTable).replace(/\s*$/, "");
   const line = `project_doc_max_bytes = ${CODEX_DOC_BUDGET} # akidevrule: the managed block in AGENTS.md plus project instructions exceed Codex's 32 KiB default\n`;
-  const after = (top ? top + "\n\n" : "") + line + (firstTable === -1 ? "" : "\n" + text.slice(firstTable));
-  if (text) {
+  const after = (top ? top + "\n\n" : "") + line + (firstTable === text.length ? "" : "\n" + text.slice(firstTable));
+  if (before) {
     backup(cfg);
     pruneBackups(cfg);
   }
@@ -680,8 +738,7 @@ function tomlTable(text, name) {
   const nl = text.indexOf("\n", h);
   const bodyStart = nl === -1 ? text.length : nl + 1;
   const rest = text.slice(bodyStart);
-  const next = rest.search(TOML_HEADER);
-  const end = next === -1 ? text.length : bodyStart + next;
+  const end = bodyStart + tomlTopEnd(rest);
   return { start: h, bodyStart, end, body: text.slice(bodyStart, end) };
 }
 
@@ -755,13 +812,13 @@ function printRtkSummary(rtk) {
   console.log();
   console.log(cyanBold("rtk (optional output compressor):"));
   if (!rtk) {
-    console.log("  ℹ️  rtk not found — nothing to configure. If you install it later, re-run with --rtk to run evidence commands unfiltered (README § Optional: rtk)");
+    console.log(`  ℹ️  rtk not found — nothing to configure. If you install it later, \`${INSTALL_COMMAND} --rtk\` runs evidence commands unfiltered (README § Optional: rtk)`);
     return;
   }
   const p = toTildePath(rtk.path);
   switch (rtk.state) {
     case "declined":
-      console.log(`  ⚠️  rtk found, left as is — its default filters drop evidence lines from ${RTK_EVIDENCE_FAMILIES}. To run those unfiltered: re-run and answer y, or \`node install.mjs --rtk\` (README § Optional: rtk)`);
+      console.log(`  ⚠️  rtk found, left as is — its default filters drop evidence lines from ${RTK_EVIDENCE_FAMILIES}. To run those unfiltered: \`${INSTALL_COMMAND} --rtk\` (README § Optional: rtk)`);
       break;
     case "written":
     case "appended":
@@ -785,9 +842,14 @@ function printRtkSummary(rtk) {
 
 function validateJsonObject(path, label) {
   if (!isFile(path)) return;
-  const data = JSON.parse(readFileSync(path, "utf-8"));
+  let data;
+  try {
+    data = JSON.parse(readFileSync(path, "utf-8"));
+  } catch (err) {
+    throw new Error(`${label} is not valid JSON, so nothing was installed: ${path} (${err.message})`);
+  }
   if (typeof data !== "object" || data === null || Array.isArray(data)) {
-    throw new Error(`${label} must be a JSON object: ${path}`);
+    throw new Error(`${label} must be a JSON object, so nothing was installed: ${path}`);
   }
 }
 
@@ -804,6 +866,21 @@ function preflightInstall(claudeDirs) {
   return { agRulesPlan, agAgentsPlan };
 }
 
+const AKI_HOOK = /aki-(?:update-check|compact-reread|route-guard|ask\.mjs)/;
+
+// Takes out our own commands and nothing else: an entry that also runs a command of the user's stays with that command.
+function withoutAkiHooks(entries) {
+  return (Array.isArray(entries) ? entries : []).flatMap((entry) => {
+    if (!Array.isArray(entry?.hooks)) return [entry];
+    const own = entry.hooks.filter((h) => !AKI_HOOK.test(h?.command));
+    if (own.length === entry.hooks.length) return [entry];
+    return own.length ? [{ ...entry, hooks: own }] : [];
+  });
+}
+
+const profileSkillRoots = (claudeDir) => [join(PRIMARY_CLAUDE_DIR, "skills"), join(claudeDir, "skills")];
+const ownsProfileGrant = (claudeDir) => ownershipTest({ roots: profileSkillRoots(claudeDir), skillNames: akiSkillNames(), home: HOME });
+
 function mergeSettings(settingsPath, installRoot, claudeDir) {
   const data = JSON.parse(readFileSync(settingsPath, "utf-8"));
 
@@ -819,9 +896,8 @@ function mergeSettings(settingsPath, installRoot, claudeDir) {
   perms.allow = perms.allow.filter((x) => x !== readRule && x !== legacyReadRule);
   perms.allow.push(readRule);
 
-  const skillRoots = [join(PRIMARY_CLAUDE_DIR, "skills"), join(claudeDir, "skills")];
-  const invocations = scriptInvocations({ roots: skillRoots, scripts: listSkillScripts(SKILLS_SRC), home: HOME, isWin: IS_WIN });
-  perms.allow = replaceOwned(perms.allow, ownershipTest(akiSkillNames()), claudeAllowRules(invocations));
+  const invocations = scriptInvocations({ roots: profileSkillRoots(claudeDir), scripts: listSkillScripts(SKILLS_SRC), home: HOME, isWin: IS_WIN });
+  perms.allow = replaceOwned(perms.allow, ownsProfileGrant(claudeDir), claudeAllowRules(invocations));
 
   perms.additionalDirectories = perms.additionalDirectories.filter((d) => d !== legacyRoot);
   if (!perms.additionalDirectories.includes(installRoot)) perms.additionalDirectories.push(installRoot);
@@ -839,23 +915,8 @@ function mergeSettings(settingsPath, installRoot, claudeDir) {
 
   if (typeof data.hooks !== "object" || data.hooks === null || Array.isArray(data.hooks)) data.hooks = {};
   const hooks = data.hooks;
-  if (!Array.isArray(hooks.SessionStart)) hooks.SessionStart = [];
+  for (const event of ["SessionStart", "PreToolUse", "UserPromptSubmit", "Stop"]) hooks[event] = withoutAkiHooks(hooks[event]);
 
-  const isAkiUpdate = (entry) => {
-    try {
-      return (entry.hooks || []).some((h) => (h.command || "").includes("aki-update-check"));
-    } catch {
-      return false;
-    }
-  };
-  const isAkiCompact = (entry) => {
-    try {
-      return (entry.hooks || []).some((h) => (h.command || "").includes("aki-compact-reread"));
-    } catch {
-      return false;
-    }
-  };
-  hooks.SessionStart = hooks.SessionStart.filter((e) => !isAkiUpdate(e) && !isAkiCompact(e));
   hooks.SessionStart.push({
     matcher: "startup|resume",
     hooks: [
@@ -877,15 +938,6 @@ function mergeSettings(settingsPath, installRoot, claudeDir) {
     ],
   });
 
-  if (!Array.isArray(hooks.PreToolUse)) hooks.PreToolUse = [];
-  const isAkiRouteGuard = (entry) => {
-    try {
-      return (entry.hooks || []).some((h) => (h.command || "").includes("aki-route-guard"));
-    } catch {
-      return false;
-    }
-  };
-  hooks.PreToolUse = hooks.PreToolUse.filter((e) => !isAkiRouteGuard(e));
   const MCP_WRITE_MATCHER = "^mcp__.+__(?:edit_file|write_file|move_file)$";
   const RUN_MATCHER = JSON.parse(readFileSync(join(REPO_ROOT, "payload", "route-map.json"), "utf8")).runs.toolRe;
   for (const matcher of ["Edit|MultiEdit|Write|NotebookEdit", MCP_WRITE_MATCHER, "Read", RUN_MATCHER]) {
@@ -902,20 +954,9 @@ function mergeSettings(settingsPath, installRoot, claudeDir) {
   }
 
   // All three events here. Antigravity gets the refusal alone (syncAgHooks): no field there is known to carry an answer back (docs/arch/ask-back.md § Where it does not reach).
-  const isAkiAsk = (entry) => {
-    try {
-      return (entry.hooks || []).some((h) => (h.command || "").includes("aki-ask.mjs"));
-    } catch {
-      return false;
-    }
-  };
   const askCommand = { type: "command", command: `node "${join(claudeDir, "hooks", "aki-ask.mjs")}"`, timeout: 10 };
-  hooks.PreToolUse = hooks.PreToolUse.filter((e) => !isAkiAsk(e));
   hooks.PreToolUse.push({ matcher: "Bash", hooks: [askCommand] });
-  for (const event of ["UserPromptSubmit", "Stop"]) {
-    hooks[event] = (Array.isArray(hooks[event]) ? hooks[event] : []).filter((e) => !isAkiAsk(e));
-    hooks[event].push({ hooks: [askCommand] });
-  }
+  for (const event of ["UserPromptSubmit", "Stop"]) hooks[event].push({ hooks: [askCommand] });
 
   writeTextLf(settingsPath, JSON.stringify(data, null, 2) + "\n");
 }
@@ -929,26 +970,12 @@ function akiSkillNames() {
 }
 
 function preAllowHarnessScripts(claudeDirs) {
-  const skillNames = akiSkillNames();
-  const isOwned = ownershipTest(skillNames);
-  // Antigravity's allowlist is shared machine-wide, not per profile — a --claude-dir root omitted this run must not read as stale (lib/permissions.mjs recoverSkillRoots).
-  const knownRoots = new Set([PRIMARY_CLAUDE_DIR, ...claudeDirs.filter((d) => d !== PRIMARY_CLAUDE_DIR)].map((d) => join(d, "skills")));
-  for (const settingsFile of [join(GEMINI_DIR, "antigravity-cli", "settings.json"), join(GEMINI_DIR, "settings.json")]) {
-    if (!isFile(settingsFile)) continue;
-    try {
-      const data = JSON.parse(readFileSync(settingsFile, "utf-8"));
-      const allow = (data.permissions && data.permissions.allow) || [];
-      for (const root of recoverSkillRoots(allow, isOwned, HOME)) knownRoots.add(root);
-    } catch {
-      /* malformed file: preflightInstall already validated this before install runs */
-    }
-  }
   const ctx = {
     home: HOME,
     isWin: IS_WIN,
     scripts: listSkillScripts(SKILLS_SRC),
-    akiSkillNames: skillNames,
-    claudeSkillRoots: [...knownRoots],
+    akiSkillNames: akiSkillNames(),
+    claudeSkillRoots: [...new Set([PRIMARY_CLAUDE_DIR, ...claudeDirs])].map((dir) => join(dir, "skills")),
     dirs: {
       gemini: GEMINI_DIR,
       geminiSkills: GEMINI_SKILLS_DIR,
@@ -973,6 +1000,19 @@ function preAllowHarnessScripts(claudeDirs) {
 // ---------------------------------------------------------------------------
 // Deploy single Claude target
 // ---------------------------------------------------------------------------
+
+// Closes both instruction files: what an install rewrites, and where an edit goes instead.
+function editSourceText(deployed, ownLines) {
+  const text = `${deployed} are deployed copies, **overwritten on every install**. ${ownLines}`;
+  const never = "**NEVER edit the deployed copies directly** — changes are silently lost on the next install.\n";
+  if (!FROM_SOURCE) return `${text} A change to a shared rule, skill or hook is made in the source repository, ${REPO_URL}; \`npx @akinet/akidevrule@latest\` installs it once it is released.\n\n${never}`;
+  return (
+    `${text} To change a shared rule, skill or hook:\n` +
+    `1. Read \`${join(REPO_ROOT, "CLAUDE.md")}\` first — it names the files that must change together.\n` +
+    `2. Edit in the source repo: \`${join(REPO_ROOT, "payload")}/\` (rules), \`${join(REPO_ROOT, "skills")}/\` (skills), \`${join(REPO_ROOT, "claude")}/\` (Claude Code assets).\n` +
+    `3. Run \`node "${join(REPO_ROOT, "install.mjs")}"\` to propagate.\n\n${never}`
+  );
+}
 
 function installClaudeDir(claudeDir) {
   mkdirSync(claudeDir, { recursive: true });
@@ -1003,26 +1043,17 @@ function installClaudeDir(claudeDir) {
   }
 
   // 4. CLAUDE.md
-  const claudeMd = join(claudeDir, "CLAUDE.md");
-  backup(claudeMd);
-  pruneBackups(claudeMd);
-
   const routerImport = "@~/.claude/skills/akirule/SKILL.md";
   const template = readFileSync(join(REPO_ROOT, "claude", "CLAUDE.md"), "utf-8");
   if (!template.includes(routerImport)) throw new Error(`claude/CLAUDE.md no longer imports ${routerImport}`);
   const claudeMdSrc = template.replace(routerImport, `@${toTildePath(join(claudeDir, "skills", "akirule", "SKILL.md"))}`);
-  const propagateCmd = `node "${join(REPO_ROOT, "install.mjs")}"`;
   const localMd = join(claudeDir, "CLAUDE.local.md");
   const localMdTilde = toTildePath(localMd);
   const ruleSourceBlock =
     "\n## akidevrule — edit source, not deployed copy (ABSOLUTE)\n\n" +
-    `The rule files at \`${INSTALL_ROOT}\` and the skills, agents and hooks under \`${toTildePath(claudeDir)}\` are deployed copies, **overwritten on every install**. To change a shared rule, skill or hook:\n` +
-    `1. Read \`${join(REPO_ROOT, "CLAUDE.md")}\` first — it names the files that must change together.\n` +
-    `2. Edit in the source repo: \`${join(REPO_ROOT, "payload")}/\` (rules), \`${join(REPO_ROOT, "skills")}/\` (skills), \`${join(REPO_ROOT, "claude")}/\` (Claude Code assets).\n` +
-    `3. Run \`${propagateCmd}\` to propagate.\n\n` +
-    `**NEVER edit the deployed copies directly** — changes are silently lost on the next install.\n\n` +
-    `@${localMdTilde}\n`;
-  writeTextLf(claudeMd, claudeMdSrc + ruleSourceBlock);
+    editSourceText(`This file, the rule files at \`${INSTALL_ROOT}\` and the skills, agents and hooks under \`${toTildePath(claudeDir)}\``, `Lines of your own go into \`${localMdTilde}\`, which no install touches.`) +
+    `\n@${localMdTilde}\n`;
+  replaceInstructionFile(join(claudeDir, "CLAUDE.md"), claudeMdSrc + ruleSourceBlock, localMd);
 
   // 5. CLAUDE.local.md (create-only if missing)
   if (!isFile(localMd)) {
@@ -1054,7 +1085,8 @@ function installClaudeDir(claudeDir) {
 function updateSkillsJson() {
   const skillsJson = join(GEMINI_DIR, "config", "skills.json");
   mkdirSync(dirname(skillsJson), { recursive: true });
-  const data = isFile(skillsJson) ? JSON.parse(readFileSync(skillsJson, "utf-8")) : {};
+  const existing = isFile(skillsJson) ? readFileSync(skillsJson, "utf-8") : null;
+  const data = existing === null ? {} : JSON.parse(existing);
   const entries = [...(Array.isArray(data.entries) ? data.entries : []), { path: join(INSTALL_ROOT, "agskills") }];
   const seen = new Set();
   data.entries = entries.flatMap((e) => {
@@ -1064,7 +1096,13 @@ function updateSkillsJson() {
     seen.add(path);
     return [{ ...e, path }];
   });
-  writeTextLf(skillsJson, JSON.stringify(data, null, 2) + "\n");
+  const next = JSON.stringify(data, null, 2) + "\n";
+  if (existing === next) return;
+  if (existing !== null) {
+    backup(skillsJson);
+    pruneBackups(skillsJson);
+  }
+  writeTextLf(skillsJson, next);
 }
 
 // ---------------------------------------------------------------------------
@@ -1122,10 +1160,11 @@ async function inspectStatus(claudeDirs) {
     console.log(`✅ Already installed from this exact commit (${head}, clean tree) — reinstalling refreshes identical content.`);
 
   const { state, localVersion, remoteVersion } = await getVersionStatus();
+  const sourceVersion = parseChangelogVersion(readFileSync(join(REPO_ROOT, "CHANGELOG.md"), "utf-8"));
   if (state === STATE_CURRENT)
-    console.log(`ℹ️  Installed release ${localVersion} matches remote; the overwrite below comes from this checkout, which may carry [Unreleased] work.`);
+    console.log(`ℹ️  Installed: ${localVersion}, the latest release; this run installs ${sourceVersion}${FROM_SOURCE ? " from this checkout, which may carry work not released yet" : ""}.`);
   else if (state === STATE_UPDATE)
-    console.log(`🔔 A newer akidevrule is available: ${localVersion} → ${remoteVersion} (this install only refreshes local files at the current repo checkout's version).`);
+    console.log(`🔔 Installed: ${localVersion}, latest release: ${remoteVersion}, this run installs: ${sourceVersion}${cmpSemver(sourceVersion, remoteVersion) < 0 ? " — for the latest, run npx @akinet/akidevrule@latest" : ""}.`);
   else if (state === STATE_MISSING)
     console.log("📦 Fresh install — akidevrule is not currently installed on this machine.");
   else if (state === STATE_UNKNOWN)
@@ -1138,9 +1177,7 @@ async function inspectStatus(claudeDirs) {
 
   console.log(`🤖 Claude config targets (${claudeDirs.length}): ${claudeDirs.map(toTildePath).join(", ")}`);
   for (const claudeDir of claudeDirs) {
-    const claudeMd = join(claudeDir, "CLAUDE.md");
-    if (isFile(claudeMd)) console.log(`  📝 Global CLAUDE.md (${toTildePath(claudeDir)}): will ${yellowBold("OVERWRITE")} (backed up)`);
-    else console.log(`  📝 Global CLAUDE.md (${toTildePath(claudeDir)}): will ${greenBold("CREATE")}`);
+    console.log(`  📝 Global CLAUDE.md (${toTildePath(claudeDir)}): ${replacementText(join(claudeDir, "CLAUDE.md"))}`);
 
     const oldPresent = OLD_SKILLS.filter((s) => isDir(join(claudeDir, "skills", s)));
     if (oldPresent.length) console.log(`  🗑️  Old skills in ${toTildePath(claudeDir)} will be REMOVED: ${redBold(oldPresent.join(" "))}`);
@@ -1166,8 +1203,7 @@ async function inspectStatus(claudeDirs) {
         const data = JSON.parse(readFileSync(settingsPath, "utf-8"));
         const readRule = `Read(//${INSTALL_ROOT.replace(/^\/+/, "")}/**)`;
         const allow = (data.permissions && data.permissions.allow) || [];
-        const isOwned = ownershipTest(akiSkillNames());
-        const bashOk = allow.some((e) => e.startsWith("Bash(") && isOwned(e.slice(5)));
+        const bashOk = allow.some(ownsProfileGrant(claudeDir));
         const readOk = allow.includes(readRule);
         const overrides = data.skillOverrides || {};
         const akiOk = overrides.akirule === "on";
@@ -1185,6 +1221,7 @@ async function inspectStatus(claudeDirs) {
   if (isDir(CODEX_HOME)) console.log(`🤖 Codex (${toTildePath(CODEX_HOME)}): will write the managed block in AGENTS.md (your own lines kept) and set project_doc_max_bytes in config.toml when absent`);
 
   if (isDir(GEMINI_DIR)) {
+    console.log(`📝 Global GEMINI.md (${toTildePath(GEMINI_DIR)}): ${replacementText(join(GEMINI_DIR, "GEMINI.md"))}`);
     const { rendered, skipped } = renderAgAgents();
     console.log(`🧠 Antigravity agents (${rendered.length}): will render to ${toTildePath(GEMINI_AGENTS_DIR)} (${rendered.map((a) => a.name).join(", ")})${skipped.length ? `; not rendered, a tool has no proven agy name: ${unrenderedText(skipped)}` : ""}`);
     for (const { name } of rendered) if (isHandMadeAgent(agAgentDest(name))) console.log(`   ⚠️  will replace your own ${name} agent file in ${toTildePath(GEMINI_AGENTS_DIR)}, a copy is kept`);
@@ -1249,12 +1286,7 @@ function printSummary(claudeDirs, preAllow, codex, rtk, agAgents, agWarnings) {
 
   console.log();
   console.log(cyanBold("Skills deployed:"));
-  const primarySkills = join(PRIMARY_CLAUDE_DIR, "skills");
-  if (isDir(primarySkills)) {
-    for (const name of listDir(primarySkills).sort()) {
-      if (isDir(join(primarySkills, name))) console.log(`  🔧 ${name}`);
-    }
-  }
+  for (const name of akiSkillNames().sort()) console.log(`  🔧 ${name}`);
 
   const agentsSrc = join(REPO_ROOT, "claude", "agents");
   if (isDir(agentsSrc)) {
@@ -1394,9 +1426,6 @@ async function runInstall(claudeDirs, { rtkFlag = false, agRulesPlan = null, agA
     else copyFileSync(s, d);
   }
 
-  const stalePayload = join(INSTALL_ROOT, "METHOD-techbiz-optimizer.md");
-  if (existsSync(stalePayload)) rmrf(stalePayload);
-
   copyFileSync(join(REPO_ROOT, "CHANGELOG.md"), join(INSTALL_ROOT, "CHANGELOG.md"));
 
   const tccSrc = join(REPO_ROOT, "docs", "ref", "fact-macos-codesign-tcc.md");
@@ -1438,9 +1467,6 @@ async function runInstall(claudeDirs, { rtkFlag = false, agRulesPlan = null, agA
     const geminiLocal = join(GEMINI_DIR, "GEMINI.local.md");
     const geminiMarker = "[AKIRULE-AG-OVERRIDES-";
 
-    let hadUnmanaged = false;
-    if (isFile(geminiFile)) hadUnmanaged = !readFileSync(geminiFile, "utf-8").includes(geminiMarker);
-
     if (!isFile(geminiLocal)) {
       writeTextLf(
         geminiLocal,
@@ -1451,37 +1477,24 @@ async function runInstall(claudeDirs, { rtkFlag = false, agRulesPlan = null, agA
       console.log(`📝 Created ${geminiLocal} (machine-local template)`);
     }
 
-    backup(geminiFile, { keep: hadUnmanaged });
-    pruneBackups(geminiFile, 1);
-
     const d = new Date();
     const geminiVersion = `V${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}`;
     const geminiTemplate = readFileSync(join(REPO_ROOT, "payload", "GEMINI.md"), "utf-8");
     const geminiContent = geminiTemplate.split("__VERSION__").join(geminiVersion);
     const nextSection = Math.max(0, ...[...geminiContent.matchAll(/^## (\d+)\./gm)].map((m) => Number(m[1]))) + 1;
 
-    const propagateCmd = `node "${join(REPO_ROOT, "install.mjs")}"`;
     const geminiSourceBlock =
       `\n## ${nextSection}. Shared rule source — edit source, not deployed copy (ABSOLUTE)\n\n` +
-      `The deployed rule corpus at \`${INSTALL_ROOT}\` is **overwritten on every install**.\n` +
-      "To change any shared rule:\n" +
-      `1. Edit in the **source repo**: \`${join(REPO_ROOT, "payload")}/\` (rules), \`${join(REPO_ROOT, "skills")}/\` (skills), or \`${join(REPO_ROOT, "claude")}/\` (runtime assets).\n` +
-      `2. Read \`${join(REPO_ROOT, "CLAUDE.md")}\` first — it lists which files must be updated together.\n` +
-      `3. Run \`${propagateCmd}\` to propagate.\n\n` +
-      `**NEVER edit files under \`${INSTALL_ROOT}\` directly** — changes will be silently lost on the next install.\n`;
+      editSourceText(`This file, the rule corpus at \`${INSTALL_ROOT}\` and the rules, skills, agents and hooks under \`${toTildePath(join(GEMINI_DIR, "config"))}\``, `Lines of your own go into \`${toTildePath(geminiLocal)}\`, which no install touches and every install copies in below.`);
 
     const localContent = readFileSync(geminiLocal, "utf-8");
     const fullGemini = geminiContent + geminiSourceBlock + "\n---\n\n" + localContent;
-    writeTextLf(geminiFile, fullGemini);
+    replaceInstructionFile(geminiFile, fullGemini, geminiLocal);
 
     console.log(`🤖 Installed ${geminiFile} (marker ${geminiMarker}${geminiVersion}])`);
     const geminiBytes = Buffer.byteLength(fullGemini, "utf8");
     const geminiOversized = geminiBytes > AG_RULE_BYTE_CAP ? { file: geminiFile, bytes: geminiBytes } : null;
     if (geminiOversized) console.log(`  ⚠️  ${geminiFile} is ${geminiBytes} bytes: Antigravity truncates a rule file above ${AG_RULE_BYTE_CAP} bytes, so the end of the file (your own GEMINI.local.md part) is lost.`);
-    if (hadUnmanaged) {
-      console.log("  ⚠️  Your previous ~/.gemini/GEMINI.md was replaced (saved as *.akidevrule-backup-*).");
-      console.log(`      Move any machine-local lines from that backup into ${geminiLocal}.`);
-    }
 
     // --- Antigravity rules ---
     const rulesPlan = agRulesPlan || prepareAgRules();

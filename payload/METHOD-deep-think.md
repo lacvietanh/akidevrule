@@ -22,9 +22,9 @@ Not every decision deserves the same depth. Before applying any module, size the
 
 This METHOD is consumed three ways:
 
-- **Passive (this file, via akirule and code routes):** the router loads it whenever a task evaluates, decides or critiques, and code routes load it alongside `coding` and `pattern`. On routine two-way-door code edits (`A1`), run one quiet Module 3 check against the chosen approach and stay silent unless it changes the edit or surfaces a material EC/SFX — never stall trivial edits or turn them into an interrogation session; ask at most ONE clarifying question when genuine ambiguity remains. Reserve multi-round self-run and full traces for `agent.A3` triggers and owner depth requests.
+- **Passive (this file, via akirule and code routes):** the router loads it whenever a task evaluates, decides or critiques, and code routes load it alongside `coding` and `pattern`. On routine two-way-door code edits (`A1`), run one quiet check of Module 3 and Module 4 Simplification against the chosen approach and stay silent unless it changes the edit or surfaces a material EC/SFX — never stall trivial edits or turn them into an interrogation session; ask at most ONE clarifying question when genuine ambiguity remains. Reserve multi-round self-run and full traces for `agent.A3` triggers and owner depth requests.
 - **Triggered self-run:** fired by `agent.A3`'s deep-think triggers, or by owner-authorized self-run (`skills/akithink/SKILL.md` § Self-run mode). Non-interactive — run Modules 1–5 (Module 4's Value, Cost and Validation only with business context), depth scaled by A1.
-  - **Rounds & convergence (highest matching tier by default):** one round = propose → attack with Module 3 → revise; stop as soon as a round changes nothing once the tier floor is met — **2** for two-way-door (easy to undo) inside one flow · **4–6** for questions to the owner, diagnosis, proposal, plan, or shared behavior · **6–8** for one-way-door (hard to undo), conflicting rules, a fix that failed twice, or rule/prompt/skill text other sessions load.
+  - **Rounds & convergence (highest matching tier by default):** one round = propose → attack with Module 3 → revise → cut back to the smallest version that still holds (Module 4 Simplification); stop as soon as a round changes nothing once the tier floor is met — **2** for two-way-door (easy to undo) inside one flow · **4–6** for questions to the owner, diagnosis, proposal, plan, or shared behavior · **6–8** for one-way-door (hard to undo), conflicting rules, a fix that failed twice, or rule/prompt/skill text other sessions load.
   - **Round focus, no repeats, no filler:** rounds 1–2 attack the draft and edge cases; rounds 3–4 probe the frame (goal chain, assumptions, rejected options, EC/SFX); rounds 5+ probe outside the author (recorded occurrences, bent rules, other readers: harness, weaker model, stack, translation). An owner-set count of unlabeled rounds (`m–n` or `k`) follows the same rotation — never replay an earlier round or invent filler objections; if every distinct surface yields 0 changes before `k`, record saturation (naming surfaces probed) and stop.
   - **List discipline:** several proposals, findings, problems or open items run item by item under their own number, each sized by A1, never one blended pass.
   - **Fresh facts:** every fact a round rests on is read this session (file, log, command output), never recalled from memory or a summary (`agent.B2`).
@@ -100,8 +100,9 @@ This module is not optional and does not depend on business context. Even a pers
 - If only 20% of the work could remain, which part carries most of the value?
 
 **Simplification**
-- What is the smallest solution that still solves the real problem?
-- What can be deleted, skipped, merged, delayed, or made manual?
+- What is the smallest version that still solves the real problem? Try in turn: only what the owner's words ask, the existing shape unchanged, a one-line change. For each part of the draft beyond that version: which demand, recorded failure or material edge case (Module 5) does it answer? None: cut it.
+- For each cut: what did that part protect, and what carries it now (`coding.B2`)? Nothing does, and losing it would hurt: it stays.
+- What can be skipped, merged, delayed, or made manual?
 - Does this require a system, or only a one-time action?
 
 **Cost**
@@ -118,7 +119,7 @@ This module is not optional and does not depend on business context. Even a pers
 
 - *Domain and scope* — outside the problem's domain, or inside what another owner, repo or rule already holds.
 - *Abstraction level* — general against specific: one project's detail in a shared store, a general rule sought in a project's store; what spans both is split in two.
-- *Category and hard boundary* — a contradictory premise, public against private, the wrong lifecycle stage, the wrong accountable party, the `coding.C4` security/legal floor, or a hard constraint the owner explicitly pinned for this run: a category error, never a tradeoff.
+- *Category and hard boundary* — a contradictory premise, public against private, the wrong lifecycle stage, the wrong accountable party, the `coding.C4` security floor, or a hard constraint the owner explicitly pinned for this run: a category error, never a tradeoff.
 - *Dominated* — worse than or equal to another option on every axis that matters.
 - *False dichotomy* — the options sit on orthogonal axes, or one job is really two: split the work and keep both.
 - *False-elimination guard* — never silently strike a genuine tradeoff (stronger on one real axis, weaker on another) or an option whose only conflict is a revisable prior convention or documented design (`agent.B3`) by relabeling it a category error; keep it visible in the surviving set, or escalate per `agent.B3` when revising the prior design is the strongest path.
@@ -136,8 +137,6 @@ This module is not optional and does not depend on business context. Even a pers
 - Does the solution solve the root problem, not just the symptom?
 - Does it make the desired flow more natural?
 - Can one layer, dependency, abstraction, guard, check, step or scheduled run be removed? For each one kept: how does what it consumes (execution time, compute, upkeep, reader attention) grow as the pages, files, routes or callers it covers and its runs (per edit, build, deploy, day) multiply? One that grows with an unbounded count moves onto a step that already runs (the edit, the build) or runs at diff scope, else is dropped; a defensive one is sized by `METHOD-proportionality.md`.
-- Is the first version smaller than the imagined final version?
-- Is there evidence for the complexity being added?
 - Is the next step easy to validate and reverse?
 
 If the answer is unclear, reduce the solution before expanding it.
@@ -171,7 +170,7 @@ This module decides **when** something is promoted; it does not decide how much 
 - Keep the MVP / main work as the focus of your energy; do not let trivial edge-cases or cosmetic side-effects drain the effort that belongs to the core solution.
 - But SFX/EC are **not automatically subordinate to the MVP**. This is a loop, not a one-way pipeline: a material one can feed back and reshape the MVP itself — an edge-case that is really a serious correctness bug, or a side-effect that breaks another flow, can send the main recommendation back for rework. Do not defer it just because "MVP comes first".
 - So surface each in proportion to its severity: trivial → name it out-of-scope and move on; material → state it with its handling; severe enough to threaten the MVP's correctness or viability → raise it immediately and let it override the MVP.
-  - **SFX:** what does this ripple into — other flows, callers, stored data, future maintainers, incentives? (Draws on Module 3, second-order effects.)
+  - **SFX:** what does this ripple into — other flows, callers, stored data, future maintainers, incentives? (Draws on Module 3, second-order effects.) For a change to existing code: which behaviors does its `coding.B2` list name, and which step of the plan keeps each?
   - **EC:** where does it break at the boundaries — empty/null, limits, concurrency, first/last item, non-ASCII, failure paths? (Draws on Module 3, inversion / pre-mortem.)
 
 In one line: **the MVP gets the focus, but severity — not ordering — decides when an SFX/EC is promoted, up to and including reopening the MVP.**
@@ -184,9 +183,7 @@ In one line: **the MVP gets the focus, but severity — not ordering — decides
 
 ### C1. Radar rule (passive-mode duty)
 
-When applying this METHOD passively and the decision turns out to be one-way-door (hard to reverse), large in scope, or the goal itself is unclear, do NOT settle for a shallow inline analysis. Say explicitly: "this deserves a dedicated `/akithink` session" and offer to start one.
-
-In a triggered self-run or any autonomous run, do not stop to offer `/akithink` — run the depth yourself per A2 and decide. Offer an interactive `/akithink` session only when `agent.A3`'s escalation criteria hold and owner interaction is genuinely needed.
+When applying this METHOD passively and the decision turns out to be one-way-door (hard to reverse), large in scope, or the goal itself is unclear, do NOT settle for a shallow inline analysis, and do not stop to offer a session: run the depth yourself per A2 (`/akithink` in self-run mode) and decide. Offer an interactive `/akithink` session only when `agent.A3`'s escalation criteria hold and owner interaction is genuinely needed.
 
 ---
 

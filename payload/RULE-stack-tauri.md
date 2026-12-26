@@ -1,6 +1,6 @@
 # Tauri v2 + Rust Stack Rule
 
-<!-- Address map: tauri.A1-2 · tauri.B1-9 -->
+<!-- Address map: tauri.A1-2 · tauri.B1-10 -->
 
 ## Scope — when this applies
 Every Aki desktop project built on Tauri v2 + Rust (backend commands) + any JS frontend framework. Generic lessons only — project-specific facts (titlebar height, bundle naming, etc.) stay in that project's own `CLAUDE.md`.
@@ -13,7 +13,7 @@ This bug class recurs constantly across Aki's Tauri projects because it is easy 
 
 **The rule, no exceptions:** any `#[tauri::command]` whose body runs a subprocess or a blocking network call **must** be `async fn`, and the blocking call **must** be wrapped in `tauri::async_runtime::spawn_blocking(move || { … }).await.map_err(|e| format!("spawn_blocking panicked: {}", e))?`. Never call the blocking function directly inside the `async fn` body "just this once because it's quick" — network and remote-host calls have no fast-path guarantee; a bad connection is exactly the case that must not freeze the app.
 
-**Before adding or reviewing any `#[tauri::command]`**, ask: does this call a subprocess, SSH, or the network? If yes, `spawn_blocking` goes in from the first draft, not as a follow-up fix. Audit with `grep -n "#\[tauri::command\]" -A2 src-tauri/src/*.rs` before closing out any Tauri-touching task, and check every new/changed command against this rule.
+**Before adding or reviewing any `#[tauri::command]`**, ask: does this call a subprocess, SSH, or the network? If yes, `spawn_blocking` goes in from the first draft, not as a follow-up fix. Audit with `grep -rn "#\[tauri::command\]" -A2 src-tauri/src` before closing out any Tauri-touching task, and check every new/changed command against this rule.
 
 Plain, fast, synchronous local file I/O (reading a small JSON/config file, a single `Path::exists()` check) is **not** this bug class and does not need `spawn_blocking` — the line is "does this call wait on a subprocess or the network," not "is this technically a syscall."
 
@@ -29,10 +29,10 @@ Any Rust code that spawns a shell to invoke a user-installed CLI (`Command::new(
 `"decorations": false` + `"transparent": true` → no native titlebar. All `position: fixed/absolute` elements **must** start at `top: var(--titlebar-h)` (or the app's titlebar height), never `top: 0`. Window controls (drag/minimize/close) via JS `@tauri-apps/api/window`.
 
 ### B2. IPC capability silent fail
-Every Tauri command AND window API call must be granted in `src-tauri/capabilities/default.json`. Missing → **silent no-op**, no error, no log. Window needs: `core:window:allow-minimize`, `core:window:allow-close`, `core:window:allow-start-dragging`.
+Every core and plugin call from the frontend (window API, opener, dialog) must be granted in `src-tauri/capabilities/*.json`. A missing grant rejects the promise (`… not allowed`), so a caller that neither awaits nor catches it shows a **silent no-op**. The app's own `generate_handler!` commands need no grant from its own pages, unless `build.rs` declares `AppManifest::commands` or the app has a `src-tauri/permissions/` folder. Window needs: `core:window:allow-minimize`, `core:window:allow-close`, `core:window:allow-start-dragging`.
 
 ### B3. Serde fields + old JSON
-New fields on structs deserialized from persisted JSON need `#[serde(default)]` or old records silently drop the field instead of erroring.
+New fields on structs deserialized from persisted JSON need `#[serde(default)]`: without it a record written before the field existed is an error (`missing field`), and one such record fails the whole file. Only an `Option<T>` field reads as `None` by itself.
 
 ### B4. `#[cfg(target_os = "macos")]` scoping
 Declare variables **inside** the cfg block. Declared outside but used only inside → unused-variable warning on non-macOS builds.
@@ -74,3 +74,12 @@ Three recurring traps when building or post-processing a Tauri macOS `.dmg` (esp
 - **Write `Iloc` directly into `.DS_Store` for icon positions; never rely on Finder AppleScript:** On macOS 26.6, driving Finder via AppleScript (`set position of item …`) intermittently fails to persist coordinates (saving nothing, or saving auto-arranged positions outside window bounds) and fails in headless CI. For deterministic icon layout — especially after injecting extra files into the DMG — write binary `Iloc` records directly into the mounted read-write volume's `.DS_Store` (inside window bounds), flush and detach cleanly (`hdiutil detach`), then convert to the final compressed image.
 - **Light background plate sized for the exact final icon count:** Over a custom DMG background image, Finder ignores system Dark Mode label inversion and always renders icon labels in unrecolorable black text. Draw a light-colored plate behind every icon slot covering both icon and label text (keeping labels legible in both macOS Light and Dark Mode), and author the background artwork for the **exact total icon count** (including post-build injected files such as helper `.command` scripts or README guides) — never place extra icons onto a 2-icon background where they collide with arrows or captions.
 - **`CI=false` (never empty `CI=`) when Tauri must run Finder; `CI=true` when skipping it:** Tauri's bundler skips its built-in Finder step (which creates initial window geometry/background link during `tauri build`) only when `CI=true`. When overriding an inherited `CI=true` so Tauri runs its initial Finder setup, set `CI=false` explicitly (or unset `CI`) — an empty `CI=` makes Tauri CLI abort with `a value is required for '--ci'`. Conversely, when a post-build script writes the complete `.DS_Store` layout (window/background + `Iloc`) directly, `CI=true` safely skips Tauri's flaky Finder AppleScript altogether.
+
+### B10. A hidden window is throttled in three layers
+
+An app that must keep working while its window is hidden or minimized (a sync, a server, a terminal stream) opts out in each layer, in one module with one branch per platform:
+- **Process:** macOS App Nap (an `NSProcessInfo` activity), Windows EcoQoS (`SetProcessInformation` with `ProcessPowerThrottling`).
+- **Webview engine:** WebKit's hidden-page timer throttling and process suppression (private `WKPreferences` setters: probe with `respondsToSelector` first, a missing one aborts the app), WebView2's Chromium flags in `additionalBrowserArgs`.
+- **Tauri config:** `backgroundThrottling: "disabled"`, which works on macOS 14+ and iOS 17+ only.
+
+The config alone is not enough: in a hidden window on macOS a 10 ms timer ran 9 times in 3 s with it, and 248 times with the engine layer added. Measured on macOS only; measure the other platforms before claiming them.

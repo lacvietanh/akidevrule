@@ -58,7 +58,7 @@ Nuxt 4 · Vue 3 · Tailwind v4 · @nuxtjs/i18n · @nuxtjs/seo · SweetAlert2 · 
 - `v-if` for conditional rendering; `v-show` for frequent toggles
 - Internal links: `NuxtLink`
 - External links: `<a target="_blank" rel="noopener noreferrer">`
-- Dialogs: ONLY `useSwal()` (`ui.B6`); never `window.alert()` or `window.confirm()`.
+- Dialogs: ONLY the repo's one popup wrapper, `useSwal()` (`ui.B6`); a new repo without it starts on the native `<dialog>` (`ui.A5`); never `window.alert()` or `window.confirm()`.
 - Template attribute order: `id` → `v-for :key` → `v-if/show` → `v-model` → `@events` → `:bindings` → `class/static`
 
 ### B3. i18n
@@ -158,7 +158,7 @@ The layout (`default.vue`'s outer content wrapper, e.g. `max-w-7xl mx-auto px-4 
 ### C7. Dev workflow scripts (package.json)
 Standard utility scripts — fixed names, per-project values (port, DB name):
 
-- `killport`: `lsof -t -i:<port> | xargs kill -9 2>/dev/null || true` — each site pins ONE fixed dev port, and the `dev` script always runs `npm run killport && nuxt dev` so a stale process never blocks the port
+- `killport`: `lsof -t -iTCP:<port> -sTCP:LISTEN | xargs kill -9 2>/dev/null || true` (without `-sTCP:LISTEN` it also kills a browser that has the page open) — each site pins ONE fixed dev port, and the `dev` script always runs `npm run killport && nuxt dev` so a stale process never blocks the port. An agent's own check runs `npx nuxt dev --port <another port>`, never `npm run dev`, which kills the server the owner is using (`agent.B3`, `coding.B3` rung 5)
 - Projects with a D1 database:
   - `db.init.local`: `rm -rf .wrangler/state/v3/d1 && wrangler d1 execute <db-name> --local --file=schema.sql` — wipe local D1 state, reload the schema
   - `db.push`: `wrangler d1 execute <db-name> --remote --file=schema.sql`
@@ -171,15 +171,15 @@ Sites on this stack deploy via **Cloudflare Pages**, not Workers — the `cloudf
 
 After every push, watch the newest build/deployment (general `cloudflare` MCP if connected, otherwise `wrangler`), polling about every 30s:
 - **running** → keep waiting. Do not fetch logs.
-- **success** → **CRITICAL:** Do not claim a deploy is successful based on the CLI or Cloudflare dashboard status alone. Verification is ONLY complete when you explicitly fetch the live production URL (e.g. `curl -s -H "Cache-Control: no-cache" https://<production-domain>/releases.json`) ~3 minutes after the push, and confirm the new version or feature code is present in the returned payload. Report "✅ deployed" only after this manual check confirms it.
-- **failed** → fetch the build log, isolate the failing lines, fix the cause in the working tree, and report. Do NOT commit or push the fix — the user decides.
+- **success** → **CRITICAL:** Do not claim a deploy is successful based on the CLI or Cloudflare dashboard status alone. Verification is ONLY complete when the live production URL, fetched as `release.C5` says, returns the new version or the new feature code. Report "✅ deployed" only after this check confirms it.
+- **failed** → fetch the build log, isolate the failing lines, fix the cause in the working tree, and report. Commit and push the fix only when the run's order covers the push (`release.B8`, `B10`); otherwise the user decides.
 
 **D1 migrations do not run themselves — a green Cloudflare build proves nothing about the database.** A build only compiles/deploys application code; it never executes a `scripts/migrate-*.sql` file. If a task ships a new migration script, closing that task requires, in order:
 1. Run it against the real target: `wrangler d1 execute <db-name> --remote --file=scripts/migrate-*.sql` (never claim done from a `--local` run alone — local and remote are separate SQLite files).
 2. Check the postconditions the migration itself states (row counts, `PRAGMA table_info`) against remote, not assumed from the script having no errors.
 3. Move the file into `scripts/done/` — a migration file left in `scripts/` is itself a visible signal, to the next person or the next session, that step 1 may not have happened.
 
-**Execution ownership — the agent runs steps 1-3 itself; this is [[RULE-coding]] B3's ladder, not [[RULE-agent-behavior]] B3's ask-first gate.** An additive, idempotent migration (`CREATE TABLE IF NOT EXISTS` / `CREATE INDEX IF NOT EXISTS` — no `ALTER`/`DROP`, no existing-row mutation) with a backup path available (`db.pull`, C7, or an equivalent remote export) is a two-way door: back up, run `--local` then `--remote`, verify postconditions, move the file — in the same task, without a separate confirmation turn. The ladder's rung 5 applies first: `wrangler` must be present **and authenticated** (`wrangler whoami`) on this machine; when it is not, the item is a rung-5 hand-off carrying that reason, never an "ask first". Treating "touches production DB" as always-ask by reflex collapses the ladder straight to rung 6 and reproduces the forbidden rationalization it names, "only the owner can decide." B3's ask-before gate stays live for the actual irreversible case: any migration that alters or drops existing structure, rewrites existing rows, or has no backup path.
+**Execution ownership — the agent runs steps 1-3 itself; this is [[RULE-coding]] B3's ladder, not [[RULE-agent-behavior]] B3's ask-first gate.** An additive, idempotent migration (`CREATE TABLE IF NOT EXISTS` / `CREATE INDEX IF NOT EXISTS` — no `ALTER`/`DROP`, no existing-row mutation) with a backup path available (`db.pull`, C7, or an equivalent remote export) is a two-way door: back up, run `--local` then `--remote`, verify postconditions, move the file — in the same task, without a separate confirmation turn. The ladder's rung 5 applies first: `wrangler` must be present **and authenticated** (`wrangler whoami`) on this machine; when it is not, the item is a rung-6 hand-off carrying that reason, never an "ask first". Treating "touches production DB" as always-ask by reflex collapses the ladder straight to rung 6 and reproduces the forbidden rationalization it names, "only the owner can decide." B3's ask-before gate stays live for the actual irreversible case: any migration that alters or drops existing structure, rewrites existing rows, or has no backup path.
 
 See [[RULE-release]] B5 — the CHANGELOG/release entry for this change is not truthful until all three steps above are done, not just written.
 

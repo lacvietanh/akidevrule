@@ -40,8 +40,8 @@ Cross-project rules for all Nuxt 4 + Cloudflare Pages sites. For project-specifi
 defineOrganization({
   name: 'BrandName',
   alternateName: ['Brand Name', 'brandname', 'BRANDNAME', 'brandname.com'],
-  url: 'https://domain.com',
-  logo: 'https://domain.com/favicon/icon-192.png',
+  url: absoluteUrl('/'), // the site's own helper from A6, never a typed-in origin
+  logo: absoluteUrl('/favicon/icon-192.png'),
   sameAs: [/* social profiles, parent org, ecosystem siblings */],
   knowsAbout: [/* domain topics this brand covers */],
 })

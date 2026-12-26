@@ -32,6 +32,7 @@ const DYNAMIC = Object.freeze({ dynamic: true });
 const norm = (s) => String(s).normalize("NFC").replace(/\s+/g, " ").trim();
 const fill = (text, values) => text.replace(/\{([A-Z]+)\}/g, (slot, key) => values[key] ?? slot);
 const within = (dir, path) => path !== dir && path.startsWith(dir === "/" ? "/" : dir + "/");
+const isHomeOrAbove = (path, home) => path === dirname(path) || path === home || within(path, home);
 // In order: assignment, key of an environment object, setter call, loop over quoted names.
 const setsLine = (name, line) => [
   `(?<!\\b(?:const|let|var)\\s+)\\b${name}(?:['"]\\])?\\s*=(?![=>])`,
@@ -83,8 +84,9 @@ function inScratch(path, map) {
 }
 
 function classify(path, ctx, treeCountsAsInside) {
-  if (path === "/" || path === ctx.home || within(path, ctx.home)) return "refuse";
+  if (isHomeOrAbove(path, ctx.home)) return "refuse";
   if (inScratch(path, ctx.map)) return "silent";
+  if (!ctx.tree) return "ask";
   if (within(path, ctx.tree)) return "refuse";
   if (path === ctx.tree) return treeCountsAsInside ? "silent" : "refuse";
   return within(ctx.tree, path) ? "silent" : "ask";
@@ -292,8 +294,8 @@ function scanShell(text, ctx) {
 }
 
 function treeRoot(cwd) {
-  for (let dir = cwd; dir !== dirname(dir) && dir !== HOME && !within(dir, HOME); dir = dirname(dir)) if (existsSync(join(dir, ".git"))) return dir;
-  return cwd;
+  for (let dir = cwd; !isHomeOrAbove(dir, HOME); dir = dirname(dir)) if (existsSync(join(dir, ".git"))) return dir;
+  return isHomeOrAbove(cwd, HOME) ? null : cwd;
 }
 
 /** The entries of a transcript file, a line that is not JSON skipped; null when the file cannot be read. */
@@ -437,11 +439,12 @@ function askDiscard(found, ack, ctx, seen) {
   return openRound(act, ack, check, map, { VERB: found.verb, LOSS: act.loss[found.loss] });
 }
 
-/** Whether `quote` holds a search command (`reach.search`) that names a delete call (`reach.deletes`) and stands whole, word for word, as a simple command of an earlier command. */
+/** Whether `quote` holds a search command (`reach.search`) that names a delete call (`reach.deletes`) and stands whole, word for word, as a simple command of an earlier command. The quote ends where the answer ends, or at a full stop that a capitalised word follows: the call's own description may go on there. */
 function searched(quote, commands, reach) {
   const search = new RegExp(reach.search), names = new RegExp(reach.deletes, "i");
   const simple = (text) => lex(text).segs.map((words) => [headOf(words).head, ...headOf(words).args]), same = (a, b) => a.length === b.length && a.every((word, n) => word === b[n]);
-  return simple(quote).some((own) => search.test(own.join(" ")) && own.slice(1).some((word) => !word.startsWith("-") && names.test(word)) && commands.some((earlier) => earlier.includes(own[0]) && simple(earlier).some((words) => same(words, own))));
+  const quotes = [quote, ...[...quote.matchAll(/(?<=\S)\.\s+(?=\p{Lu})/gu)].map((stop) => quote.slice(0, stop.index))];
+  return quotes.flatMap(simple).some((own) => search.test(own.join(" ")) && own.slice(1).some((word) => !word.startsWith("-") && names.test(word)) && commands.some((earlier) => earlier.includes(own[0]) && simple(earlier).some((words) => same(words, own))));
 }
 
 /** The round for the first run in a command that is a test, an installer, a CI step's command, inline code or a script that deletes, or any run behind a set or dropped environment; null when that entry already ran in this session, its file unchanged since, with the environment left alone. Inline code that deletes is asked about every time. A new home counts only as an assignment the reader found in front of the run or in an earlier `export` (`sets`); a cited line must hold a delete, overwrite or kill by the patterns of its language or by name (`reach`). */

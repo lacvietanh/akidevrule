@@ -18,7 +18,7 @@ A column holds one atomic value. Do not stuff a JSON blob into a column as a "bl
 Split databases/tables along independent business boundaries. Different modules/domains link to each other only through a stable ID — never reach into another domain's internal data directly.
 
 ### A4. Flat queries, merge in the application layer
-Prefer flat, non-correlated queries over nested CTEs or per-row correlated subqueries; push merge/aggregation logic into plain application code when data volume makes that cheap and clearer. Apply this everywhere, not just to already-identified hot paths — see RULE-coding.md (Performance section) for the general principle.
+`coding.C3` owns the rule (flat queries, merging in application code) and it binds every query of a schema designed here, not only an identified hot path: a table shape whose common read still needs a nested or per-row correlated query, after two flat queries and a merge were tried, is reshaped first.
 
 ## B. Unicode
 

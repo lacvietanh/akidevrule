@@ -49,7 +49,7 @@ Use this skill when any trigger appears:
 - What is the exact end point?
 - What are the major transitions in between?
 - Who or what owns each transition?
-- Which behaviors does the path serve today, each user-visible act with its timing, steps and defaults? Listed before a refactor's first edit: `coding.B2`'s After check runs against that list.
+- Which behaviors does the path serve today (the `coding.B2` list)?
 
 ### B2. Trace the real path
 - What actually happens step by step?

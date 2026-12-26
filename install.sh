@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
-DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # Thin launcher for install.mjs; `npx @akinet/akidevrule@latest` needs no clone.
 if ! command -v node >/dev/null 2>&1; then
@@ -9,4 +8,9 @@ if ! command -v node >/dev/null 2>&1; then
   exit 1
 fi
 
-exec node "$DIR/install.mjs" "$@"
+# Read from a pipe (`curl … | bash`), the script has no file of its own and no install.mjs beside it.
+if [ -z "${BASH_SOURCE[0]:-}" ]; then
+  exec npx --yes @akinet/akidevrule@latest "$@" < /dev/null
+fi
+
+exec node "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/install.mjs" "$@"

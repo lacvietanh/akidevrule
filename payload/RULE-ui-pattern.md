@@ -161,7 +161,7 @@ Plot each finding on impact × effort. Do high-impact / low-effort first. Do not
 
 ### C4. Safe refactor loop
 
-One pattern at a time: extract the token / pattern class / variant → replace every call site → verify build + type + visual → commit. Follow `RULE-release.md` for CHANGELOG/version; never push unasked (`RULE-agent-behavior.md`).
+One pattern at a time: extract the token / pattern class / variant → replace every call site → verify build + type + visual → next pattern. CHANGELOG and version follow `RULE-release.md`; a commit or a push only when the order names it (`agent.B1`).
 
 ### C5. Compliance scorecard
 

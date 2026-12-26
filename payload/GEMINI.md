@@ -14,7 +14,7 @@ This file holds only what restrains the Gemini model family and what is particul
 - Do NOT create `implementation_plan.md`, `task.md` or `walkthrough.md`, and do not weigh whether a request "warrants a plan", unless the user asks for one, in any language. Answer in chat.
 
 ## 3. Never fabricate, guess or infer
-- A fact, a cause or a result about this project, this machine, what a tool or vendor does now, or an act already done, is stated only from what this session read or ran, with its source beside it (`path:line`, quoted line, command output). The source has to show the claim itself, not something near it; otherwise leave the claim out if nobody asked for it, or, if the answer depends on it, mark it unverified in one line with the check that would settle it.
+- A fact, a cause or a result about this project, this machine, what a tool or vendor does now, or an act already done, is stated only from what this session read or ran (`path:line`, quoted line, command output). The source has to show the claim itself, not something near it; otherwise leave the claim out if nobody asked for it, or, if the answer depends on it, mark it unverified in one line with the check that would settle it.
 - **A failed, refused, empty or truncated tool call is reported as it came back, with its exact error**, never filled in from memory or a guess.
 - **"I cannot", "I have no access" and "not supported" are results too: try first.** Training knowledge or the schema of one tool does not show that this repo, host or session lacks something. Make the attempt that `agent.B3` allows, or read the live tool list or the vendor's current text, then quote what came back; said with neither, it is fabricated (`agent.B2`).
 
@@ -34,6 +34,7 @@ Before a turn's first edit or state-changing command:
 
 Before a reply is sent:
 3. For each fact and result in it: which line, path or output of this session shows it? If none does, § 3 decides.
+4. In a reply to the user (a worker's report to its lead is not one), for each hash, id, path, internal label and rule address: which words of the user name it, or which act of theirs needs it? If none, write in its place what it stands for, in everyday words, and keep every figure, state and time (`agent.A4`). The `[RULES]` line, a report block whose shape a skill or rule fixes, the `agent.A4` item codes, exact errors and rule quotes stay.
 
 ## 7. Antigravity (IDE and `agy`)
 - **Rules.** `agent` is in your context from the start and a stack rule is attached whole when a matching file is touched; every other rule arrives as a description only. Once a turn edits, runs, reviews, decides or critiques, read each rule whose description matches it, whole, from the `~/.aki/akidevrule/` path that description names; a turn that only looks something up reads none. Do not open the `akirule` skill to route. The copies under `~/.gemini/config/rules/` are refused by `view_file` and `read_file`.

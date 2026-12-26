@@ -33,6 +33,7 @@ Run only what the project actually has; name what was skipped and why (`zero-tru
 | UI surface | class strings, arbitrary values, style blocks that survive the delete/inherit/hoist pass | `ui.A1`, `ui.C1` |
 | Dependencies | packages nobody imports, polyfills the runtime no longer needs | package manifest versus import graph |
 | Docs | docs nothing links, plans whose work shipped, superseded research with no chain marker | `docs.C3` |
+| Instructions | a line of an instruction file, skill, prompt or tool description that restates a rule its reader already loads (two lines that contradict each other are reported together, never scheduled as a removal) | `docs.A5`, `agent.A4` |
 | Content | i18n keys nobody reads, strings for removed features | `content.A3` |
 | Operational leftovers | migrations already run and still pending-located, one-shot scripts, dead flags and env vars | `release.B5`, `stack.C8` |
 | Tests | a test that checks nothing, duplicates another, compares to the implementation's own value, or carries a fixture larger than its boundary | `test.A1`, `test.A2`, `test.D` |
@@ -45,7 +46,7 @@ Run only what the project actually has; name what was skipped and why (`zero-tru
 - **Load-bearing but ugly** — reported explicitly as *do not remove*. A subtraction report that lists only removals reads as though everything examined was removable, and the next reader deletes accordingly.
 
 ### B3. Chesterton's Fence is the mandatory brake
-Every candidate passes `coding.B2` before it can be reported as CERTAIN: read the docs it references, then the code, then the git history where the logic has been reworked more than once. A candidate whose reason for existing cannot be found is not thereby unjustified — it is **SUGGESTED with the reason unknown**, and that phrasing is the finding. Aggressive minimization is the mirror image of over-engineering, and this is the only clause standing between the two.
+Every candidate passes `coding.B2` before it can be reported as CERTAIN: read the docs it references, then the code, then the git history where the logic has been reworked more than once. A candidate whose reason for existing cannot be found is not thereby unjustified — it is **SUGGESTED with the reason unknown**, and that phrasing is the finding. A candidate whose reason still holds names what carries that protection after the removal; nothing does: it is load-bearing. Aggressive minimization is the mirror image of over-engineering, and this is the only clause standing between the two.
 
 ## C. Output
 
@@ -58,10 +59,10 @@ The full audit produces the `docs.C2` pair — a `docs/research/` finding record
 ## D. Runner
 
 ### D1. The bulk sweep is not a council
-akiflow's own gate says so (its Bulk-mechanical-work law): a sweep whose paths are known up front has nothing for a roster to arbitrate, and running it inside the room grows the lead's context with the item count. Route the sweeps to read-only workers enforced by mechanism, not wording (`agent.A5`) — Claude Code's `Workflow` tool for the fan-out, or cross-CLI headless workers in plan/read-only mode — each handed exact paths, exact patterns, exact output shape, and the `RULE-agent-behavior.md` floor.
+akiflow's own gate says so (its Step 1, is there anything to arbitrate): a sweep whose paths are known up front has nothing for a roster to arbitrate, and running it inside the room grows the lead's context with the item count. Route the sweeps to read-only workers enforced by mechanism, not wording (`agent.A5`): inside an akiflow run the owner invoked, the lanes of its dispatch (Step 1b); outside one, plain subagents or cross-CLI headless workers in plan/read-only mode; Claude Code's `Workflow` tool only when the owner starts it; each handed exact paths, exact patterns, exact output shape, and the `RULE-agent-behavior.md` floor.
 
 ### D2. Judgment stays above the sweep
-Classifying a finding as *dead* versus *load-bearing but ugly* is the one output the owner acts on, and it never delegates downward to a cheap tier (`agent.A5`). The sweeps return locations; the strong context decides meaning. akiflow enters at exactly that seam — classification, severity, and the removal plan — not at the scanning.
+Classifying a finding as *dead* versus *load-bearing but ugly* is the one output the owner acts on, and it never delegates downward to a cheap tier (`agent.A5`). The sweeps return locations; the strong context decides meaning. Where the owner invoked akiflow, its council enters at exactly that seam — classification, severity, and the removal plan — not at the scanning.
 
 ## One-line reminder
 

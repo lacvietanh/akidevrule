@@ -2,8 +2,7 @@
   "permissions": {
     "allow": [
       "Read(//~/.aki/akidevrule/**)",
-      "Bash(python3 ~/.claude/skills/*)",
-      "Bash(python3 ~/.aki/akidevrule/agskills/*)"
+      "Bash(python3 ~/.claude/skills/akiflow/scripts/scythe.py*)"
     ],
     "additionalDirectories": [
       "~/.aki/akidevrule"
