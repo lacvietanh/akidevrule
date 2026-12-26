@@ -10,6 +10,8 @@ Opening a project means rebuilding the picture of unfinished work from five plac
 
 ## Scan — one batched pass, only surfaces that exist
 
+**Scan the original.** Which line of the project's or this machine's instruction files (`CLAUDE.md`, `AGENTS.md`) says that this folder is a copy of one on another machine? None: it is the original. A copy: run the scan where the original is; out of reach: the `State:` line names the copy and the last-write time its notes list prints.
+
 ```bash
 git status --short && git diff --stat | tail -1
 python3 ~/.claude/skills/akidevsync-notes/scripts/notes_cli.py .akidevsync/notes.json list --pending --detail
@@ -36,7 +38,7 @@ A surface the project does not have is skipped silently. A project `CLAUDE.md` m
 - One item per pending thing, at most seven, ranked by severity (`ux.C1`); the rest collapse into one count line.
 - **Pending = actionable now.** A box in a plan whose `Status:` parks it (wishlist, not scheduled, on hold), a step its own line gates on a date still ahead (`on or after`, `due`), and a check the plan marks optional (`when convenient`) are *waiting*: none takes a ranked slot; one waiting line names each with its trigger (`<step> ≥ <date> · <step> due <date> · <plan> wishlist`). A gate whose date has passed is pending again.
 - **Closed-but-unticked is checked before ranking.** An open box is closed only when the done-when or verify its own line states is already met in what the scan reads, or a later line or `Status:` records it done; closed is one *tick it* item, never open work (`docs.C3`). A file the line names being present, or a commit naming the step, is not evidence: a step can delete code from a file that stays, and step IDs repeat across plans. Unsure is open work.
-- Each item carries four fields: **problem** (what is pending, `path:line`) · **why it is still open** (from the plan text, note age, git dates — measured, never guessed; write *unclear* when the sources do not say) · **proposal** (one sentence) · **goal** (what closes it).
+- Each item carries four fields: **problem** (what is pending, `path:line`) · **why it is still open** (from the plan text, note age, git dates — measured, never guessed; write *unclear* when the sources do not say) · **proposal** (one sentence: the act and who does it; the owner only when their own hands or eyes must perform it, never when an agent act merely waits on their order) · **goal** (what closes it).
 - Nothing pending: one line, plus the waiting line when there is one.
 - Half-finished work that cannot be told from an abandoned experiment is reported as unclassified and asked about, never sorted by guess (`agent.B5`).
 - The report is the deliverable. Fixing anything, including moving a finished plan to `done/`, is a separate request.

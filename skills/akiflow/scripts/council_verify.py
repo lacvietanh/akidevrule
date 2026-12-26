@@ -10,7 +10,7 @@
 #   3. ghost seats   — every owner/challenger named in checklist.md left a trace somewhere in the session
 #   4. rule receipts — every seat emitted a '[RULES]' line
 #   5. evidence tags — every seat used FACT/CONSTRAINT/ASSUMPTION at least once
-#   6. reminders     — every REMIND-<n> has a later ACK or OVERRULE
+#   6. reminders     — chat.md contains an ACK or OVERRULE for every REMIND id
 #   7. REQ coverage  — every REQ-<n> in the ledger is named by some item's 'covers:' line
 #
 # A seat's evidence is its chat.md turns plus its own <seat>.md at any depth. Nothing to check prints SKIP, never PASS.
@@ -238,7 +238,7 @@ def check_reminders(chat: str) -> tuple[bool, str]:
     remind_ids = set(re.findall(r'REMIND-[0-9]+', chat))
     open_reminds = []
     for rid in sorted(remind_ids):
-        if not re.search(rf'(ACK|OVERRULE) {re.escape(rid)}\b', chat):
+        if not re.search(rf'\b(?:ACK|OVERRULE) {re.escape(rid)}\b', chat):
             open_reminds.append(rid)
     if open_reminds:
         return False, f"FAIL reminders: no ACK/OVERRULE for: {' '.join(open_reminds)}"

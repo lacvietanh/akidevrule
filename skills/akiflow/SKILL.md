@@ -1,6 +1,6 @@
 ---
 name: akiflow
-description: Lead-coordinated agent council for work that needs more than one kind of judgment. The lead pins the owner's verbatim words as the run's immutable anchor, decomposes the request into owned work items each quoting a requirement from it, checks a three-condition activation gate, and convenes seats from the five installed agent definitions in ~/.claude/agents/ (the three read-only ones also rendered for Antigravity) — one batch, each seat traced to a requirement, never picked from a menu. Every mechanism is off by default and turns on only when this run produces a reason. The lead does no menial work and settles what doctrine answers, escalating only a one-way door, a contradiction with documented design, or scope expansion — then writes the owner's answer back into doctrine so the same question never escalates twice. Two shapes discriminated by whether anything is being arbitrated — a council of items with adversaries, or a dispatch of lanes with exclusive file ownership for fan-out work whose answer is already knowable; and three modes discriminated by what changes outside the room — discuss, audit (read-only), execute. A mechanical gate script refuses closure on a missing anchor, a REQ that quotes nothing the owner wrote, a declared seat that left neither a turn nor a file, a seat with no rule receipt, an untagged seat, an unanswered reminder, or a requirement no item covers. Explicit invoke only.
+description: Lead-coordinated agent council for work that needs more than one standard of judgment, or a dispatch of lanes with exclusive file ownership when the answer is knowable and the work is merely large. Pins the owner's words, makes every requirement quote them, convenes seats from the installed agent definitions, and closes only through a gate script. Explicit invoke only.
 ---
 
 # akiflow — lead-coordinated agent council
@@ -9,26 +9,25 @@ Invoke with `/akiflow <request>`. The session agent becomes the **lead**: it anc
 
 ## The lead's job is two laws
 
-Everything below is one of these two made operational. They are the lead's job description, not corpus-wide law.
-
 | Law | Statement | What it forbids |
 |---|---|---|
-| **R1 — ANCHOR** | The owner's words are immutable and are the final test: the content, the mechanism they named, and the shape of the answer. | Paraphrasing the request into a pinned problem statement. The moment the lead restates, the anchor is gone and every seat downstream inherits the restatement — the failure mode that cost two full council runs. |
-| **R2 — JUSTIFICATION** | Every mechanism — seat, check, step, script, consult — is **OFF by default** and turns on only when *this run* produces a reason. | "It is in the skill", "it is a standing seat", "we always run it". Being documented is not a reason. A gate that forces a seat to exist manufactures work; a roster derived from a tier instead of from a requirement is over-staffing with a procedure attached. |
-
-The council is worth its cost only against three structural failures of a single thread, none of which a stronger model fixes: **context flooding** (one context holds request, code, plan, diff and review), **role collapse** (one agent applying one standard of "correct" to problems judged by different ones), and **self-approval** (the context that produced a decision cannot judge it). With none of the three present, this skill costs more than it returns.
+| **R1 — ANCHOR** | The owner's words are immutable and are the final test: the content, the mechanism they named, and the shape of the answer. | Paraphrasing the request into a pinned problem statement: every seat downstream inherits the paraphrase, and the room answers a question nobody asked. |
+| **R2 — JUSTIFICATION** | Every mechanism — seat, check, step, script, consult — is **OFF by default** and turns on only when *this run* produces a reason. | "It is in the skill", "it is a standing seat", "we always run it"; a roster taken from a tier or a catalog instead of from a requirement. |
 
 ## Step 0 — anchor, then cut
 
+Judge shape and the three conditions first (Step 1): a run they turn down opens no room.
+
 ```bash
 python3 ~/.claude/skills/akiflow/scripts/council_open.py <slug> "<the owner's message, verbatim>"
+python3 ~/.claude/skills/akiflow/scripts/council_open.py --dispatch <slug> "<the owner's message, verbatim>"   # a dispatch (Step 1b); the gates read the mode set here
 ```
 
-It refuses to open a room without the message, and writes it as chat.md's immutable `## anchor` block. Pinning used to be a discipline; two consecutive runs skipped it, so it is now a mechanism whose absence is impossible.
+It refuses to open a room without the message, and writes it as chat.md's immutable `## anchor` block, which holds the owner's words only.
 
-**An answer is pinned with its question.** When the owner's message answers the agent (a numbered reply to a numbered list, `q5`, "việc 1"), the lead's first pinned turn quotes the agent text each answer refers to, and a REQ cut from such an answer names that text: the answer alone orders nothing readable (`agent.A3`). The anchor block stays the owner's words only.
+**An answer is pinned with its question.** When the owner's message answers the agent (a numbered reply to a numbered list, `q5`, "item 1"), the lead's first entry under `## pinned` quotes the agent text each answer refers to, and a REQ cut from such an answer names that text: the answer alone orders nothing readable (`agent.A3`).
 
-**The requirement ledger.** Extraction is bulk work, so it goes to `aki-hands`, not the lead: one numbered line per distinct requirement, `REQ-1 … REQ-n`, **each carrying a "quoted fragment" copied from the anchor**. The quote is what makes a line a requirement rather than an interpretation, and the closure gate checks it. The lead ratifies the draft against the anchor before cutting anything — only a ratified ledger counts, and the lead owns coverage even though a worker did the labor.
+**The requirement ledger** opens `checklist.md`: one numbered line per distinct requirement, `REQ-1 … REQ-n`, **each carrying a "quoted fragment" copied from the anchor**. The quote is what makes a line a requirement rather than an interpretation, and the closure gate checks it. Up to about ten requirements the lead numbers itself; a longer message, or a backlog spread over files, is drafted by `aki-hands`. Either way the lead reads the finished ledger once against the anchor before cutting anything: coverage is the lead's, and only a ratified ledger counts.
 
 A **work item** is the atomic unit:
 
@@ -41,79 +40,84 @@ ITEM <id> · <one-line statement of what must be decided or built>
   rationale:  <filled in at closure, <=3 lines>
 ```
 
-Every REQ must be covered by ≥1 item; an orphan REQ is a decomposition bug, not a footnote. Cut along real boundaries — each item having its own definition of "correct" — never into phases of one undivided question. The checklist is a precondition for opening the room, never a product of it.
+Every REQ is covered by ≥1 item; an orphan REQ is a decomposition bug, not a footnote. Cut along real boundaries — each item having its own definition of "correct" — never into phases of one undivided question, and before the room convenes, never inside it.
 
-**`aki-challenger`'s first assignment is always the decomposition itself**, before any content attack: the REQ with no item, the missing item, the item with two owners, the item whose closing criterion nobody can check. A bad cut means the room debates the wrong squares thoroughly — the one failure no other mechanism catches, because every other mechanism operates *within* the item structure.
+**`aki-challenger`'s first assignment is always the decomposition itself**, before any content: the REQ with no item, the missing item, the item with two owners, the closing criterion nobody can check. A bad cut makes the room debate the wrong squares thoroughly, and nothing else catches it, because everything else works *within* the items.
 
 ## Step 1 — the gate, and the mode
 
-Declare both before any other output:
+Declare both as soon as the items are cut, before any seat is convened:
 
 ```
 [akiflow] mode=execute · REQ 1-6 → 4 items · trigger: schema + API shape + migration ordering
 roster: judge-schema(mid) · challenger(mid) · hands-callsites(cheap, ro:--tools Read,Grep,Glob) · maker-api(mid)
 ```
 
-**Shape comes before the gate: is there anything to arbitrate?** If two competent seats could reach different defensible answers, this is a **council** and the rest of this step applies. If the answer is knowable and the work is merely large, it is a **dispatch** (Step 1b) — the same anchor, ledger, receipts and closure gate, partitioned into lanes with exclusive file ownership instead of items with an adversary. Shape and mode are independent: a dispatch can be `audit` or `execute` just as a council can.
+**Shape comes before the gate: is there anything to arbitrate?** Two competent seats could reach different defensible answers: a **council**, and the gate below applies. The answer is knowable and the work is merely large: a **dispatch** (Step 1b). Shape and mode are independent: a dispatch can be `audit` or `execute` just as a council can.
 
-All three conditions must hold, or this is not a council: **decomposable** into ≥2 items with real boundaries · **≥2 kinds of "correct"** (schema-correct ≠ UX-correct ≠ price-correct; if one standard covers everything, one good head suffices) · **cost of error exceeds cost of coordination**. Ambiguity resolves downward. Never ask the user which tier they want — the gate is auditable through these two lines.
+A council needs all three: **decomposable** into ≥2 items with real boundaries · **≥2 kinds of "correct"** (schema-correct ≠ UX-correct ≠ price-correct; one standard for everything needs one good head) · **cost of error exceeds cost of coordination**. Ambiguity resolves downward, to direct work closed by a verifier (Step 5). Never ask the owner which shape or tier they want.
 
 **Mode is decided by one question: what changes outside the room?**
 
 | Mode | Changes outside the room | Produces | Notes |
 |---|---|---|---|
-| `discuss` | nothing | a decision plus its record | no `aki-maker` is convened; a room that writes files is not in this mode |
+| `discuss` | nothing | a decision plus its record | no `aki-maker`; a room that writes files is not in this mode |
 | `audit` | nothing — read-only by construction (`agent.B5`) | findings, and a plan that schedules fixes | one item per domain, each owned by a `judge` seated on that domain's standard: `docs.C` · `ui.C` · `flow` · `release.B` · `ux.C` · `biz` · `subtract` · `test.D`. Fixes are a separate run through this gate |
 | `execute` | files | a diff, verified | `aki-maker` is the only seat permitted to write |
 
-**Bulk mechanical work is not a council — but it no longer has to leave the skill.** The same transform across many files, or a sweep whose paths are known up front, has nothing for a roster to arbitrate and grows the lead's context with the item count. It still wants the anchor, the REQ ledger, the `[RULES]` receipts, the durable record and the closure gate, and that combination is a dispatch (Step 1b), not a reason to fall back to bare spawns. Claude Code's native `Workflow` tool is still the better fit where the loop itself must be held outside any model's context — the owner must invoke it, this skill cannot. A subtraction audit is the clearest split: the scanning is dispatch lanes, and the council convenes only at classification, where *dead* versus *load-bearing but ugly* is the judgment the owner acts on.
+A loop that must be held outside any model's context fits Claude Code's native `Workflow` tool better; only the owner can start it. A subtraction audit splits in two: the scan is dispatch lanes, and the council convenes at classification, *dead* versus *load-bearing but ugly* (`subtract.D`).
 
 ## Step 1b — dispatch
 
-A fan-out with a paper trail. Reuses this skill's workspace, its three file kinds and its closure gate unchanged; replaces the debate with a partition. Declare it the same way:
+The anchor, the ledger, the `[RULES]` receipts, the durable record and the closure gate stay; the adversary is replaced by an exclusive file set. Open it with `--dispatch` (Step 0) and declare it:
 
 ```
 [akiflow] shape=dispatch · mode=execute · REQ 1-4 → 3 lanes
-lanes: scripts(maker mid, writes skills/akiflow/scripts/*.py) · docs(maker mid, writes docs/** + CHANGELOG.md) · sweep(hands cheap, ro:--tools Read,Grep,Glob, writes none)
+lanes: scripts(maker mid, writes skills/akiflow/scripts/*.py) · docs(maker mid, writes docs/**, CHANGELOG.md) · sweep(hands cheap, ro:--tools Read,Grep,Glob, writes sweep.md)
 ```
 
-**A lane is an item whose adversary is replaced by an exclusive file set.** Every lane carries `covers` (the REQs it satisfies), `worker`, `writes`, `reads` and `returns`. `writes` is exclusive: a path claimed by two lanes is a gate failure, refused by `council_open.py --convene` before a token is spent, because two workers editing one file is the failure a fan-out actually dies of and it is invisible until the second one clobbers the first. `returns` exists because the lead merges the lanes and cannot merge a shape that was never specified.
+**When:** the work splits into ≥2 independent lanes · each lane's paths and question can be named up front (they cannot: it was a council question) · the result must outlive the session (it need not: a bare spawn is enough). There is no challenger, no judge and no peer debate, because nothing is arbitrated.
 
-**Every lane leaves its own trace, and the lead does not hold them all.** The trace name for a lane IS the lane's own short name, never its `worker:` value — a lane whose worker can write puts its report in `<lane>.md` in the session directory and returns only its conclusion; a read-only lane returns to the lead, who posts it as one turn under the lane name. Either satisfies `council_verify.py`, and the first keeps a long report out of the lead's context until something makes it worth reading. `worker:` stays a required field — it is roster/cost metadata, the same as a council item's `model` — but it is never the trace identity: two lanes may declare the same `worker` type and must still leave two separately-traceable reports.
+**A lane** (`### LANE <n> · <short name>`) carries `covers`, `worker`, `writes`, `reads` and `returns`. `writes` is exclusive: two workers editing one file is the failure a fan-out dies of, so `council_open.py --convene` refuses a path claimed twice. Two lanes that both say `none` are refused as well: a read-only lane names its own `<lane>.md`. `returns` is the shape the lead will merge.
 
-**What dispatch drops, and why that is safe:** no challenger and no judge, because nothing is being arbitrated · no turn-numbered debate and no peer-to-peer laws, because lanes do not talk to each other · no three-condition gate, because the condition that justifies a dispatch is different — work partitionable into ≥2 independent lanes, each lane's paths and question nameable up front, and a result that must outlive the session. Fail the third and a bare spawn is enough; fail the second and it was a council question all along.
+**Every lane leaves its own trace, and the lead does not hold them all.** The trace goes by the lane's short name, never by its `worker:` value, which is cost metadata two lanes may share. A lane that can write puts its report in `<lane>.md` in the session directory and returns only its conclusion; a headless CLI lane is redirected into that file; a read-only subagent returns to the lead, who saves the return there verbatim.
 
-**What dispatch keeps is the whole point:** the anchor immutable (R1 is unconditional), every REQ quoting the owner's own words, every worker's `[RULES]` receipt, the durable on-disk record, and all seven checks of `council_verify.py` — a lane's `worker` is a declared seat exactly as a council's `owner` is, and an untraced one is a ghost.
-
-**A lane declared `worker: agy` carries the failure-report clause in its prompt, not just in the roster line** — `references/harness-facts.md` § Worker invocation quick-facts has the verbatim text. Gemini's helpful-bias fabricates a result exactly where a tool call was silently denied; the clause is what turns that into an honest `BLOCKED:` instead.
+**A lane declared `worker: agy` carries the failure-report clause in its prompt** (verbatim in `references/harness-facts.md` § Worker invocation quick-facts), and an empty `response` is a failed call, never a clean sweep: Gemini fabricates a result exactly where a tool call was silently denied, and the clause turns that into an honest `BLOCKED:`.
 
 ## Step 2 — convene from the definitions, never from a menu
 
-The five agents live in `~/.claude/agents/` and carry their own tools, model tier, rule manifest and output contract; the installer also renders the three read-only ones (`aki-hands`, `aki-judge`, `aki-challenger`) to `~/.gemini/config/agents/<name>/agent.md` for Antigravity, and `aki-conduct` and `aki-maker` stay Claude Code only until a live agy run proves the tool names for `Bash`, `Edit` and `Write`. Read the definition rather than re-describing it here.
+The five agents live in `~/.claude/agents/` and carry their own tools, model tier, rule manifest and output contract. The host loads a definition into its seat, so the lead does not re-describe it; a headless CLI loads none, so its prompt carries the definition's own mandate, rules, receipt and output contract, copied from the file, never from memory. Every brief asks for the `[RULES]` line and for a `FACT` / `CONSTRAINT` / `ASSUMPTION` tag on each claim, because the closure gate reads both. Antigravity has the three read-only ones (`aki-hands`, `aki-judge`, `aki-challenger`, in `~/.gemini/config/agents/<name>/agent.md`); `aki-conduct` and `aki-maker` are Claude Code only.
 
 | Definition | Seat is for |
 |---|---|
-| `aki-hands` | retrieval with `file:line`; judgment forbidden. Also the file that names every worker substrate (Claude subagent · agy · kiro-cli · `cl-9rt`) and the recorded harness facts that make re-probing them unnecessary |
+| `aki-hands` | retrieval with `file:line`; judgment forbidden |
 | `aki-judge` | one standard, named at spawn — `pattern`, `proportion`, `ux`, `db`, `docs`, `release`, `biz`, whichever the item is judged by |
 | `aki-conduct` | the process: whether rules arrived (LOAD-fail) and whether they were followed (COMPLY-fail); `scythe.py` is its tool |
-| `aki-challenger` | attacks a plan before it is built and a result before it closes, from a clean context, graded against the anchor; returns `PASS` / `PASS WITH CONDITIONS` / `FAIL` and closes on *"what can be cut?"*, *"does this answer the anchored words?"* and what would still improve it |
+| `aki-challenger` | attacks a plan before it is built and a result before it closes, from a clean context, graded against the anchor; returns `PASS` / `PASS WITH CONDITIONS` / `FAIL`, and says what can be cut, whether the anchored words are answered and what would still improve it |
 | `aki-maker` | turns a decision into a diff; `execute` mode only |
 
-**The convening rule: a seat exists only when it traces to a requirement in the anchor.** Five definitions on disk is a catalog, not a roster, and picking seats from a catalog is exactly the over-staffing this skill was rebuilt to end. There are no standing seats — `conduct` is convened when the run writes durable artifacts, `judge -proportion` when an item adds, sizes, keeps or removes a guard, limit or accepted risk, and so on. A seat with nothing to act on is R2 violated with a procedure attached.
+**The convening rule: a seat exists only when it traces to a requirement in the anchor.** Five definitions on disk are a catalog, not a roster, and none is a standing seat (where a spawn tool exists the lead is never one: it owns and challenges no item): `conduct` is convened when the run writes durable artifacts, `judge-proportion` when an item adds, sizes, keeps or removes a guard, limit or accepted risk, and so on. A cap the owner stated binds.
 
-**Name each seat `<definition>-<scope>`** — `judge-schema`, `hands-callsites`, `challenger` — because the name is the address `SendMessage` routes to and the key `chat.md` turns are grouped by. **Convene the whole roster in one call**: each subagent's sibling list is captured at its own startup, so an agent named later is invisible to those named earlier — a silent one-way channel with no error. Assign each a distinct turn-number block at the same time (`judge-schema` 10–19, `challenger` 20–29), since parallel writers cannot see each other's latest number and would collide on `#1`. Check `disallowedTools` does not strip `SendMessage`, or the roster is decorative.
+**Name each seat `<definition>-<scope>`** — `judge-schema`, `hands-callsites`, `challenger` — because the name is the address `SendMessage` routes to and the key `chat.md` turns are grouped by. **Convene the whole roster in one call**: each subagent's sibling list is captured at its own startup, so an agent named later is invisible to those named earlier — a one-way channel with no error. Give each its own turn-number block (`judge-schema` 10–19, `challenger` 20–29), since parallel writers cannot see each other's latest number, and check that `disallowedTools` does not strip `SendMessage`. A seat's own helper is one level deep and mechanical: a task that cannot be written in under 200 words with no project context is not one to hand on.
 
-**Before the spawn batch, the checklist must pass its own gate** — the room is not convened on an uncut question:
+**Before the spawn batch, the checklist must pass its own gate:**
 
 ```bash
-python3 ~/.claude/skills/akiflow/scripts/council_open.py --convene <session-dir>
+python3 ~/.claude/skills/akiflow/scripts/council_open.py --convene "$ROOM"
 ```
 
-Exit 1 unless ≥1 `ITEM` carries all of `owner` / `challenger` / `closes when`. It gates *convening*, not file creation: the anchor has to be pinned before the ledger can quote it (R1), so `chat.md` necessarily exists first — the cost this prevents is N agents circling an undecomposed question, and that cost is paid at spawn.
+Exit 1 unless ≥1 `ITEM` carries all of `owner` / `challenger` / `closes when`, or, in a dispatch, ≥1 `LANE` carries `covers` / `worker` / `writes` / `returns` and no path is claimed twice.
 
-**A seat is declared by tier — `top` / `mid` / `cheap` — never by a model name; the host running this skill resolves the tier through its own row in `references/harness-facts.md` § Model tiers › Host resolution.** On Claude Code the tier lives in each agent definition's frontmatter — that file is the Claude row (all five definitions carry their fail-safe default: `aki-hands` = `haiku`, the other four including `aki-challenger` = `sonnet`), and a spawn passes `model` only to override it, not as a ritual on every call. **`agent.A5`'s spend rule binds the roster:** `top` only for a seat whose tier or model the owner named — the invocation is the owner's word for the roster's count, never for the top tier — and a sweep's bulk lanes go first to a quota pool the lead does not draw on (`aki-hands` § Substrates). On any other host except Antigravity (whose rendered files carry agy tier words, `flash` or `inherit`; Cursor reads the same `~/.claude/agents/` files) the frontmatter value is a Claude alias the host cannot resolve, so the lead declares each seat's model explicitly at spawn from the host's row — a Claude alias written into a Cursor or Codex spawn buys an expensive API-pool model where a native cheap tier existed. The real remaining hazard is a seat that carries no tier of its own — a generic subagent such as `general-purpose`, or an Antigravity agent rendered as `inherit` — and therefore inherits the lead's expensive default when its spawn omits `model` — this matters concretely at Step 6, where the cost seat must hold `Bash` and is spawned generically. The in-session Agent tool takes `effort` (Claude Code 2.1.337+, `references/harness-facts.md` § Subagents), but its schema reserves it for an effort the owner or a skill asks for: declare a per-seat effort only when the owner named one, and pass it in that spawn — declared and not passed is decorative. A read-only seat names its enforcing mechanism (`--tools`, `--mode plan`, `--trust-tools=`) on the roster line; read-only by wording is not read-only. An owner-named model for the run (`inherit` included) replaces the tier table for every seat it covers; the table fills only what the owner left unnamed — on Claude Code, whose Agent tool `model` has no `inherit` value, `inherit` means passing the lead's own model.
+**Tier, model, effort:**
 
-**The lead does no menial work — ever.** Arbitration quality is its only product and it degrades with every unrelated token. Bulk reads, greps, inventory scans go to `aki-hands` even when doing it directly feels faster, because "faster" spends the one context the run cannot replace. The lead reads at orientation depth: the anchor, the checklist, `--stats`, and the specific excerpt a decision turns on.
+- **A seat is declared by tier — `top` / `mid` / `cheap` — never by a model name;** the host resolves it through its own row in `references/harness-facts.md` § Model tiers › Host resolution. `top` only for a seat whose tier or model the owner named (`agent.A5`): the invocation is the owner's word for the roster's count, never for the top tier. An owner-named model for the run replaces the tier table for every seat it covers; `inherit` on Claude Code means passing the lead's own model.
+- **On Claude Code the definition's frontmatter is the default** (`aki-hands` = `haiku`, the other four = `sonnet`), and a spawn passes `model` only to override it. On any other host the lead passes the model from the host's row, because a Claude alias there does not resolve or buys an expensive API-pool model; the one exception is Antigravity's `aki-hands`, rendered as `flash`.
+- **A seat with no tier of its own runs on the lead's expensive default** when its spawn omits `model`: `general-purpose`, or an Antigravity definition rendered as `inherit`. Always pass its `model`, and take a generic subagent only where no definition fits, such as the cost seat of Step 6.
+- **A sweep's bulk lanes go first to a quota pool the lead does not draw on;** the literal commands are in `references/harness-facts.md` § Worker invocation quick-facts. Liveness and quota are probed; a capability recorded there is not.
+- A per-seat `effort` is declared only when the owner named one, and then passed in that spawn: declared and not passed is decorative.
+- A read-only seat names its enforcing mechanism (`--tools`, `--mode plan`, `--trust-tools=`) on the roster line; read-only by wording is not read-only.
+
+**The lead does no menial work — ever.** Arbitration quality is its only product and it degrades with every unrelated token, so bulk reads, greps and inventory scans go to `aki-hands` even when doing it directly feels faster. The lead reads the anchor, the checklist, `--stats`, and the specific excerpt a decision turns on. Before it opens anything longer: which open decision needs the whole file, and why would the lines a worker quotes not settle it?
 
 ## Step 3 — the room
 
@@ -121,50 +125,53 @@ Exit 1 unless ≥1 `ITEM` carries all of `owner` / `challenger` / `closes when`.
 
 | File | Writer | Holds |
 |---|---|---|
-| `<seat-name>.md` | that seat | its pinned mandate and working notes |
-| `chat.md` | everyone | the anchor, the pinned block, and the meeting in time order |
+| `<seat-name>.md` | that seat; for a read-only subagent, the lead saving its return verbatim, a later return appended | its mandate, `[RULES]` receipt, tagged findings and working notes |
+| `chat.md` | the lead and seats with write access | the anchor, the pinned block and cross-seat turns in time order |
 | `checklist.md` | **the lead only** | the REQ ledger, the items, their closures and rationale; the durable copy goes to `docs/plan/` (`docs.B1`) |
 
-Turns are `### <HH:MM> <seat-name> #<n>`, under 200 words, never hard-wrapped, everyone appends and nobody edits another's turn. **Every claim in a turn is tagged `FACT` / `CONSTRAINT` / `ASSUMPTION`** (`METHOD-deep-think.md` B2) — the gate checks each posting agent used at least one, because an untagged room is where a guess closes an item wearing a fact's clothes.
+Turns are `### <HH:MM> <seat-name> #<n>`, under 200 words and never hard-wrapped. Writers append only their own turns. The lead saves each read-only seat's return verbatim in `<seat-name>.md` and relays its cross-seat messages under a lead turn, naming the seat. **Every claim in a turn or a seat file is tagged `FACT` / `CONSTRAINT` / `ASSUMPTION`** (`think.B2`), because an untagged room is where a guess closes an item wearing a fact's clothes.
 
 ```bash
-R="python3 ~/.claude/skills/akiflow/scripts/council_read.py"
-$R <chat.md> --index | --pinned | --stats | --agent challenger --tail 5 | --from 12
-$R <chat.md> --grep "quota|pricing" --agent red-team     # locate: matching lines, tagged with the turn each came from
-$R <chat.md> --turn 14                                   # then read only that turn
+python3 ~/.claude/skills/akiflow/scripts/council_read.py "$ROOM/chat.md" --index
+python3 ~/.claude/skills/akiflow/scripts/council_read.py "$ROOM/chat.md" --pinned
+python3 ~/.claude/skills/akiflow/scripts/council_read.py "$ROOM/chat.md" --stats
+python3 ~/.claude/skills/akiflow/scripts/council_read.py "$ROOM/chat.md" --agent challenger --tail 5
+python3 ~/.claude/skills/akiflow/scripts/council_read.py "$ROOM/chat.md" --from 12
+python3 ~/.claude/skills/akiflow/scripts/council_read.py "$ROOM/chat.md" --grep 'quota|pricing' --agent red-team
+python3 ~/.claude/skills/akiflow/scripts/council_read.py "$ROOM/chat.md" --turn 14
 ```
 
-**Locate, then read — never scan.** `--grep` answers "did anyone raise X?" for a few hundred bytes; reading the room to answer the same question costs the whole file. That is the only pair of commands that removes a whole-file read, because every other flag (`--agent`, `--from`, `--tail`) needs you to already know where to look. A seat arriving reads `--pinned` plus `--index`, then only the turns its own mandate names — it has no `--from` to resume from, and pulling the whole file is exactly the context the spawn existed to avoid. A seat rejoining reads `--pinned` plus `--from <its last turn>`. The lead watches `--stats` and `--index` and reads full turns only where something looks wrong; a lead that reads the whole room has rebuilt the flooded main thread with the least independent context now holding the arbitration seat.
+**Locate, then read — never scan.** `--grep` answers "did anyone raise X?" for a few hundred bytes, and `--turn` reads only the turn it names. A seat arriving reads `--pinned` plus `--index`, then the turns its own mandate names; a seat rejoining reads `--pinned` plus `--from <its last turn>`; the lead watches `--stats` and `--index` and reads full turns only where something looks wrong. After a compaction the lead comes back through `--pinned` (it prints the anchor too), `checklist.md`, `--stats`, `--grep "DECISION:|CONFLICT:|REMIND-"`, a search over the seat files, and the owner's later messages from their record (`agent.B7`), never through the whole room. The lead supplies the requested excerpts to seats without a command tool.
 
-**A read is a subscription, not a purchase.** Every tool call re-sends the whole history, so anything pulled into context is charged again on every later turn: a read of size `S` at turn `t` of a `T`-turn run costs about `S × (T − t)`, not `S`. Reading a 50k-token room at turn 50 of 200 costs ~7.5M cache-read tokens — a fifth of a real measured run's entire lead spend, from one call. `--stats` prints bytes per agent precisely so the lead can price a read before making it.
+**A read is a subscription, not a purchase.** Every tool call re-sends the whole history: a read of size `S` at turn `t` of a `T`-turn run costs about `S × (T − t)`, not `S`. `--stats` prints bytes per agent so the lead can price a read before making it.
 
-**Peer-to-peer laws.** Direct challenge is the point of the room, but it removes the lead's view of how a conclusion was reached: every peer exchange ends in a `DECISION:` or `CONFLICT:` turn posted by whoever closes it · peer agreement is not a decision, only the lead closes an item · three rounds per pair then escalate, and cyclic chains (A→B→C→A) are forbidden · every message costs a full turn of the receiving agent.
+**Peer-to-peer laws.** Every peer exchange ends in a `DECISION:` or `CONFLICT:` turn posted by whoever closes it · agreement among peers without a falsifier is not evidence, and only the lead closes an item · three rounds per pair then escalate, and cyclic chains (A→B→C→A) are forbidden · every message costs a full turn of the receiving agent.
 
-**Domain consults are mandatory once a seat exists.** An item whose closure touches a domain with a seated judge closes only after that judge's recorded turn. "Nobody asked UX" is a closure defect. This does not create seats — it binds the ones the anchor already justified.
+**Domain consults are mandatory once a seat exists.** An item whose closure touches a domain with a seated judge closes only after that judge's recorded verdict. This does not create seats — it binds the ones the anchor already justified.
 
 **Recurring conflict is a design smell, not a refereeing job.** The same ground contested across two or more items is the signature of a missing pattern underneath (`pattern.A8`). Open a root item, name the pattern, re-close the conflicted items against it.
 
-**Steering is judgment, not a counter.** Depth is why this skill exists; never cut a productive argument short for being long. Intervene on a real signal — ground re-covered with no new evidence, a closing criterion that has stopped getting closer, scope drifting outside mandates, cost visibly outrunning the decision's worth — and then do the minimum: one pinned `CHECKPOINT` line, messaged only to the seats that are drifting.
+**Steering is judgment, not a counter.** Never cut a productive argument short for being long. Intervene on a real signal — ground re-covered with no new evidence, a closing criterion that has stopped getting closer, scope drifting outside mandates, cost visibly outrunning the decision's worth — with one pinned `CHECKPOINT` line, messaged only to the seats that are drifting.
 
 ## Step 4 — closure, and what reaches the owner
 
-Before items close, and again before the Step 6 tally, the lead runs the gate and pastes its output into the room:
+Before items close, and again before the Step 6 tally, the lead runs the gate and records its result in `checklist.md`:
 
 ```bash
-python3 ~/.claude/skills/akiflow/scripts/council_verify.py <session-dir>
+python3 ~/.claude/skills/akiflow/scripts/council_verify.py "$ROOM"
 ```
 
-It fails on a missing anchor, a REQ quoting nothing the owner wrote, a declared owner/challenger that never posted, a posting agent with no `[RULES]` receipt, a posting agent that never tagged evidence, an unanswered `REMIND-<n>`, and a ledger `REQ-<n>` no item's `covers` names. That last one is the only check aimed at the lead itself: `aki-challenger` sees the items the lead cut and therefore cannot see a requirement that never became one, so the gate diffs the ratified ledger against `covers` rather than asking the lead to declare its own omissions — a declaration the omitting party is the worst-placed to make (`agent.B2`). A FAIL is a closure blocker, not a note. It proves presence, never quality — and it deliberately does not require any named seat, because a gate that manufactures a seat gets gamed rather than questioned.
+A FAIL blocks closure: a missing anchor · a REQ quoting nothing the owner wrote · a declared owner, challenger or lane with no turn and no file · a seat with no `[RULES]` receipt · a seat that never tagged evidence · an unanswered `REMIND-<n>` · a ledger `REQ-<n>` no `covers` names. It proves presence, never quality, and requires no named seat.
 
-**A reminder from `conduct` blocks what it targets**: the target answers `ACK REMIND-<n>` plus the fix applied, or the lead posts `OVERRULE REMIND-<n> <reason>` — a logged lead judgment, never a default and never the target's own call.
+**A `REMIND-<n>` from `conduct` blocks its target** until the target answers `ACK REMIND-<n>` with the fix applied or the lead posts `OVERRULE REMIND-<n> <reason>`. The lead relays read-only messages as in Step 3 and checks the speaker, order and fix before closure.
 
-**The lead decides and reports.** Exactly three things escalate: a genuine one-way door (`think.A1`) · anything contradicting `docs/biz/` or documented project design · scope expansion beyond what was asked. A fourth is possible but rare — the room deadlocked on something important *and* the lead cannot break the tie on the merits; present it as a decision with positions, tradeoff and a recommendation, never as an open question handed back. A seat-raised `CONFLICT` is a candidate, not an escalation: it reaches the owner only if it survives `agent.A3`'s kill-tests.
+**The lead decides and reports.** Three things are the owner's: a one-way door (`think.A1`), anything contradicting `docs/biz/` or documented project design, and scope expansion beyond what was asked. Anything else reaches them only as `agent.A3` escalates it; a seat-raised `CONFLICT` is a candidate until it survives the kill-tests there. A room deadlocked on something important that the lead cannot break on the merits is presented as a decision with positions, tradeoff and a recommendation, never as an open question handed back.
 
-**Doctrine first, always.** Before anything reaches the owner the lead verifies the question is not already answered by `docs/biz/`, the project `CLAUDE.md`, or the relevant `docs/arch|feat` — and the escalation cites that search: which files were read and where exactly they fall silent. **Every owner answer becomes doctrine** in the same turn it is applied, so the identical question can never escalate again. An answer left in chat evaporates with the session; asking twice is failing twice. **A seat's finding is an `ASSUMPTION` until it is checked against `docs/arch|feat|biz` and `docs/plan/done/`:** a fix that must edit or delete a line of documented design to fit is a design change, escalated (`agent.B3`), never applied with a doc edit in the same change.
+**Doctrine first, always.** Before anything reaches the owner: which files of `docs/biz/`, the project `CLAUDE.md` and `docs/arch|feat` were searched for the answer, and where exactly do they fall silent? The search goes to `aki-hands` or the domain's judge, who return `path § heading` with the quoted line, and the escalation cites it. **Every owner answer becomes doctrine** in the same turn it is applied, so the identical question never escalates again. **A seat's finding is an `ASSUMPTION` until it is checked against `docs/arch|feat|biz` and `docs/plan/done/`:** a fix that must edit or delete a line of documented design to fit is a design change, escalated (`agent.B3`), never applied with a doc edit in the same change.
 
-**The closure rationale answers two one-liners**: *did this achieve what the owner actually asked for* (compared against the anchor, not against the lead's restatement of it), and *why is this the smallest shape that does*. An item that cannot name what was cut — or state that nothing needed cutting — has not faced the subtraction pass. Verification asks "did I do what I said"; adversarial review asks "should this have been done"; neither asks the first question, which is why it is written explicitly here.
+**The closure rationale answers two questions**: *did this achieve what the owner actually asked for* (compared against the anchor, not against the lead's restatement of it), and *why is this the smallest shape that does*, naming what was cut or stating that nothing needed cutting.
 
-**A blocker is an item with an owner, never a closing footnote.** Anything found to block what the anchor asked for becomes an `ITEM` with an owner seat in `checklist.md` the moment it is found. Closure may carry a `DEFERRED:` line only for an act no seat can perform: one only the owner's hands can do (an OTP, a paid run, a credential only they hold); never append `DEFERRED:` for routine uncommitted or unpushed work when the anchor did not order commit, push, or publish; an ordered push held by an unverified flow is a `Q` (`release.B7` step 7), never `DEFERRED:`. "Another seat's work", "outside this room" and an uncommitted file in the goal's way are not reasons to defer; the room takes the item, checks it and finishes it.
+**A blocker is an item with an owner, never a closing footnote.** Anything found to block what the anchor asked for becomes an `ITEM` with an owner seat in `checklist.md` the moment it is found; "another seat's work", "outside this room" and an uncommitted file in the goal's way are not reasons to defer. A `DEFERRED:` line is only for an act no seat can perform (an OTP, a paid run, a credential only the owner holds); never append one for routine uncommitted or unpushed work when the anchor did not order commit, push, or publish. An ordered push held by an unverified flow is a `Q` (`release.B7` step 7), never `DEFERRED:`.
 
 ## Step 5 — `execute` mode
 
@@ -172,51 +179,39 @@ It fails on a missing anchor, a REQ quoting nothing the owner wrote, a declared 
 |---|---|
 | Implement from the plan | `aki-maker`, given the plan doc path and the checklist items in its prompt — the plan doc *is* the continuity mechanism, since no subagent inherits the lead's context |
 | Mechanical fan-out | `aki-hands` on the cheapest capable tier |
-| **Verify** — "did I do what I said?" plus the drift sweep | a subagent given the diff, the closing criteria and every lane's run record (`coding.B3`: command, exit code, log path) with the lead's attestation that no edit followed it; the verifier opens each log — exit code, no elision marker, the failure list — and re-runs only a check that has no such record. The drift sweep is part of verifying, not an extra: every doc, comment, i18n string and CHANGELOG line referencing the changed behavior, reported if it still describes the old one |
-| **Adversarial review** — "should this have been done?" | `aki-challenger`, at the tier the roster line declares (Claude frontmatter defaults fail-safe to `model: sonnet`; AGY renders `inherit`). Contamination is disqualifying — that is what makes the seat work, not the tier |
+| **Verify** — "did I do what I said?" plus the drift sweep | a subagent given the diff, the closing criteria, the `coding.B2` list of kept behaviors and every lane's run record (`coding.B3`: command, exit code, log path) with the lead's attestation that no edit followed it; the verifier answers `coding.B2` After for each listed behavior, opens each log — exit code, no elision marker, the failure list — and re-runs only a check that has no such record. The drift sweep: every doc, comment, i18n string and CHANGELOG line referencing the changed behavior, reported if it still describes the old one |
+| **Adversarial review** — "should this have been done?" | `aki-challenger`, at the tier the roster line declares |
 | **Author user-facing prose** | a separate writer worker on the softest capable writing tier, never the implementer as a side effect, under an anti-fabrication brief: it phrases facts supplied in its prompt and tags anything else ASSUMPTION |
 
-**The one boundary that must never blur.** A reviewer briefed with the lead's self-justifying chain will agree with it — sycophancy given structure, worse than no review because it emits a stamp. `aki-challenger` receives **only the diff, the closing criteria, and the anchor**. What is withheld is the lead's *reasoning*, never the behavior floor: rules are constraints, not justification, so they cannot contaminate a review.
+**The diff travels as a file,** written with `git diff … > <session-dir>/diff.patch` (new files named by path) and handed on by path, as are logs: pasted into two briefs it is paid for three times in the lead's own history.
 
-**Parallel writers need isolation** (`isolation: "worktree"`) — it costs setup time and disk per agent, so a lone implementer or a read-only sweep does not get one. **Do not stall the roster on its slowest member**: wait for a whole stage only when the next stage genuinely needs every result together. **A truncated scope must be stated** — capping at top-N or sampling is allowed, doing it silently is not. **Unknown-size discovery loops until it runs dry** (two consecutive rounds surfacing nothing new), never until a fixed count. **Adversarial verifiers get distinct lenses**, not the same question repeated.
+**The one boundary that must never blur.** A reviewer briefed with the lead's self-justifying chain will agree with it — worse than no review, because it emits a stamp. `aki-challenger` receives **only the diff, the closing criteria, the run records (`coding.B3`: command, exit code, log path; the `git log` it needs) and the anchor**. What is withheld is the lead's *reasoning*, `rationale:` lines included, never the rules: rules are constraints, not justification.
 
-**The roster stays convened**, so a blocker goes back into the room rather than onto the owner's desk. A Phase B blocker that invalidates an assumption behind a closed item **reopens that item** — message its owner and challenger, re-close with a new rationale. It is never patched quietly; that is how a plan doc becomes fiction while everyone still cites it.
+**Parallel writers need isolation** (`isolation: "worktree"`); a lone implementer or a read-only sweep does not get one. **Do not stall the roster on its slowest member**: wait for a whole stage only when the next one needs every result together. **A truncated scope must be stated** — capping at top-N or sampling is allowed, doing it silently is not. **Unknown-size discovery loops until it runs dry** (two consecutive rounds surfacing nothing new), never until a fixed count. **Adversarial verifiers get distinct lenses**, not the same question repeated.
 
-Even with no room at all, close direct work with a verifier subagent against what was promised, running the same drift sweep. It catches what dominates small tasks: a missed call site, an unupdated CHANGELOG, a "tested" claim whose log does not exist or does not show the run.
+**The roster stays convened**, so a blocker goes back into the room rather than onto the owner's desk. One that invalidates an assumption behind a closed item **reopens that item** — message its owner and challenger, re-close with a new rationale — and is never patched quietly.
+
+Direct work with no room at all is closed the same way: a verifier subagent against what was promised, with the drift sweep.
 
 ## Step 6 — close-out accounting
 
-The roster line declared `model` before a token was spent; this closes that loop with what was actually spent. Mandatory, not an extra the owner requests: a run that cost ten times its worth must not be indistinguishable from one that didn't. `council_verify.py` must already have passed.
+The roster declared its tiers before a token was spent; this reports what was spent. Mandatory in every council and dispatch, after `council_verify.py` has passed.
 
 ```bash
-python3 ~/.claude/skills/akiflow/scripts/council_cost.py <session-dir>            # session id read from the room's chat.md stamp
+python3 ~/.claude/skills/akiflow/scripts/council_cost.py "$ROOM"            # session id read from the room's chat.md stamp
 python3 ~/.claude/skills/akiflow/scripts/council_cost.py --session <uuid>         # for a room opened before the stamp existed
 ```
 
-**One `haiku` subagent runs it and reports the table — never the lead**; reading the raw transcript is the largest bulk-read in the run. It must be a seat that actually holds `Bash` — `aki-conduct`, or a generic subagent — since the retrieval seat the lead reaches for by reflex (`aki-hands`) is `Read, Grep, Glob` only and will return a refusal rather than a table. The script aggregates in-shell and prints tokens only, because per-model prices drift and a hardcoded table in a distributed script would rot: look the price up, bill `input + cache_creation` as input, price `cache_read` and `output` separately. **It measures the Claude meter completely and stops there** — the main session plus every subagent under it, which is exactly the budget Step 1's roster declared. A headless lane (`agy`, or a separate `claude -p`) writes no turn into this transcript and bills another quota: report its own `usage` beside the table if it matters, never summed into it, or the total is in no single currency. The close-out line goes into the run's `docs/plan/` record, beside the roster declaration it reconciles.
-
-## Anti-patterns — all of these are default behaviour unless forbidden by name
-
-1. **A pinned problem statement that paraphrases the owner** → every seat inherits the paraphrase, and the room answers a question nobody asked. R1, and the most expensive failure this skill has actually produced.
-2. **Convening a seat because it exists** → a seat with no surface to act on burns a full agent's budget on artifacts nobody will read again. R2.
-3. **Opening the room before the checklist exists** → agents circling an uncut question at many times the cost of solving it alone.
-4. **Briefing the adversarial reviewer with the lead's reasoning chain** → a rubber stamp wearing a review's clothes.
-5. **Spawning the roster across several turns** → one-way channels; agents deaf without knowing it.
-6. **Agreement with no falsifier** → manufactured consensus. Three prior agents agreeing is not evidence.
-7. **Handing the owner an open question instead of a decision, or escalating past doctrine** → the council did not do its job, and the owner pays attention twice for one question.
-8. **Nesting a subagent for context-dependent work** → the grandchild invents and the parent cannot tell. One level deep, mechanical only: if the task cannot be written in under 200 words with no project context, it is not a nested-spawn task.
-9. **Merging `chat.md` into `checklist.md`** → the argument buries the conclusion, and execution inherits conclusions stripped of their reasons.
-10. **Re-probing a CLI whose flags are already recorded** → one run spent three calls re-learning what `references/harness-facts.md` already stated. Liveness and quota are probeable; capability is not.
-11. **Lead writing `chat.md` content on behalf of a seat** → the lead ran the council scripts correctly but then authored the turn content that only a real subagent should produce. `council_verify.py` catches this as `ghost-seats`, but the budget is already spent. The lead opens the room, decomposes, spawns — it never *is* a seat. Same severity as #1: a council whose seats are the lead in costume answers nothing the lead alone could not, at many times the cost.
+**One cheap-tier subagent runs it and reports the table — never the lead.** It must hold `Bash`: `aki-conduct`, or a generic subagent with its `model` passed; `aki-hands` has none and returns a refusal. The script prints tokens only: look the price up, bill `input + cache_creation` as input, price `cache_read` and `output` separately. **It measures the Claude meter of this session and stops there**, main session plus every subagent under it. A headless lane (`agy`, a separate `claude -p`) bills another quota: report its own `usage` beside the table, never summed into it. Which `TOTAL` line stands beside the roster in the run's record (its `docs/plan/` doc; a run that writes none, the closing report)? None: the run is not closed. A lead on another host has no Claude transcript to measure and says so in that line.
 
 ## Harness notes
 
-**Before choosing sequential or parallel execution, the lead checks its own tool set.** If `invoke_subagent` (or `Agent` on Claude Code) is available, the roster is spawned as real concurrent subagents — the fallback sequential path does not apply. If no spawn mechanism exists (headless `claude -p`, a read-only subagent), the sequential single-session path applies. This check is mandatory; defaulting to sequential when a spawn tool is present is anti-pattern #11.
+**Before choosing sequential or parallel execution, the lead checks its own tool set.** If `Agent` (Claude Code) or `invoke_subagent` (Antigravity) is available, the roster is spawned as real concurrent subagents, in one batch; playing several seats in one session is forbidden, because the context that wrote a decision cannot judge it. Only where no spawn mechanism exists (headless `claude -p`, a read-only subagent) does the sequential path apply.
 
-- **Claude Code:** roster in one batch; `SendMessage` for peer challenge and for resuming completed seats; continuity travels as the plan doc or diff named in the prompt, since the one `subagent_type` that inherits session history (`fork`) is gated off by default; `isolation: "worktree"` for concurrent writers. An agent the *user* stopped refuses to resume via message and must be resumed from its own transcript panel — do not respawn a duplicate.
+- **Claude Code:** `SendMessage` for peer challenge and for resuming completed seats; continuity travels as the plan doc or diff named in the prompt, since the one `subagent_type` that inherits session history (`fork`) is gated off by default. An agent the *user* stopped refuses to resume via message and must be resumed from its own transcript panel — do not respawn a duplicate.
 - **Headless (`claude -p`):** nobody can answer an escalation or a permission prompt. Record it as `BLOCKED: needs owner` in `checklist.md` and continue the other items — never guess what the owner would have wanted.
-- **Antigravity / AGY:** supports native subagents via `invoke_subagent`. When `/akiflow` is invoked with multiple experts or dispatch lanes, the lead MUST spawn the roster via `invoke_subagent` concurrently in one batch. Simulating multiple seats sequentially in a single session context without spawning real subagents is strictly forbidden (role collapse / self-approval violation). Where AGY is reachable from a Claude Code lead, it may also serve as a wide-context worker substrate (`aki-hands`). Custom agents load from `~/.gemini/config/agents/<name>/agent.md`, where the installer renders the three read-only definitions; see `references/harness-facts.md` § Antigravity / AGY.
-  - **Script paths in this skill's literal commands are written for Claude Code** (`~/.claude/skills/akiflow/scripts/...`). This file is deployed byte-identical to `~/.gemini/config/skills/` too (`docs/ref/fact-agent-skills-standard.md`), so either root's path runs the same script under Antigravity/agy. **Run the command exactly as written above** — the installer pre-allows both roots in both renderings (expanded and tilde-literal), so the form you copy is never what gets denied. Background: agy's matcher compares command strings literally, with no glob or tilde expansion, so a rule and a command that render the same path differently do not match — which is why the pre-allow covers every rendering instead of asking you to normalize one (`docs/ref/fact-cli-permission-allowlist-standard.md` §1.2).
+- **Antigravity / AGY:** details in `references/harness-facts.md` § Antigravity / AGY. Where AGY is reachable from a Claude Code lead, it also serves as a wide-context worker substrate (`aki-hands`).
+  - **Run the script commands exactly as written above** (`~/.claude/skills/akiflow/scripts/...`): this file is deployed byte-identical to `~/.gemini/config/skills/`, and the installer pre-allows both roots in both renderings (expanded and tilde-literal), so the form you copy is never what gets denied.
 
 Verified harness facts behind every flag named here: `references/harness-facts.md` — its § Worker invocation quick-facts is the lookup table (literal command, read-only mechanism, silent failure per lane); the rest of the file is why. Design record: `docs/arch/akiflow.md` in the akidevrule repo.
 

@@ -9,28 +9,29 @@ from __future__ import annotations
 
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 STEPS = range(10)
 QUESTIONS = range(1, 5)
 HEDGES = re.compile(r'\b(should|presumably|probably|looks fine|seems|expected to)\b', re.I)
-_NEGATED_UNVERIFIED = re.compile(r'\b(?:0|zero|no|none)\s+unverified\b', re.I)
-_UNVERIFIED = re.compile(r'\bunverified\b|chưa\s+(?:kiểm chứng|verify)', re.I)
+_NEGATED_UNVERIFIED = re.compile(r"(?<![\w./])(?:0|zero|no|none)\s+(?:(?:items?|flows?)\s+)?(?:unverified|not\s+verified)", re.I)
+_UNVERIFIED = re.compile(r"unverified|(?:(?:not|never|cannot|unable\s+to)|n['’]t)(?:\s+yet)?(?:\s+(?:be|been))?(?:\s+(?:fully|independently))?\s+verif(?:y|ied)|(?:chưa(?:\s+thể)?|không\s+thể)\s+(?:được\s+)?(?:kiểm\s+(?:chứng|tra)|xác\s+(?:minh|nhận)|verif(?:y|ied))", re.I)
 _CLOSED_STATUS = r'(?:closed|resolved|answered|done|đã\s+(?:đóng|chốt|xử lý|trả lời))'
 _CLOSED_Q_PREFIX = re.compile(
     rf'^(?:(?::\s*)?[\(\[]\s*{_CLOSED_STATUS}\s*[\)\]]|(?:[—–:-]\s*)+{_CLOSED_STATUS}(?=\s*(?:[:—–.,;)\]-]|$)))',
     re.I,
 )
-_OPEN_Q_NEG = re.compile(r'\bnot\s+(?:yet\s+)?(?:done|resolved|closed|answered)\b|\bunanswered\b|\bunresolved\b|chưa\s+(?:đóng|chốt|xong|xử lý|trả lời)', re.I)
+_OPEN_Q_NEG = re.compile(r'\bnot\s+(?:yet\s+)?(?:done|resolved|closed|answered)\b|\bunanswered\b|\bunresolved\b|\bstill\s+open\b|chưa\s+(?:đóng|chốt|xong|xử lý|trả lời)', re.I)
 _VAGUE_EVIDENCE = {'yes', 'ok', 'done', 'good', 'fine', 'clean', 'pass'}
 
-_FENCE = re.compile(r'^[ \t]*(`{3,}|~{3,})')
+_FENCE = re.compile(r'^ {0,3}(`{3,}|~{3,})')
 _PREFIX = re.compile(r'^\s*(?:[-*+]\s+)?(?:\*\*|__|`)*')
 _STEP = re.compile(r'S(\d+)(?:\*\*|__|`)*:?\s+(?:\*\*|__|`)*(PASS|FIXED|FAIL|N/A)\b(?:\*\*|__|`)*\s*(.*)$', re.I)
 _DASH = re.compile(r'^[—–-]+\s*(.*)$')
 _ANSWER = re.compile(r'\((\d)\)(?:\*\*|__|`)*:?\s*(.*)$')
 _STRUCK_Q = re.compile(r'~~\s*(Q\d+)\b.*?~~(.*)$', re.I)
-_QITEM = re.compile(r'(Q\d+)\b(?:\*\*|__|`)*\s*(.*)$')
+_QITEM = re.compile(r'(Q\d+)\b(?:\*\*|__|`)*\s*(.*)$', re.I)
 _TNITEM = re.compile(r'[TN]\d+\b')
 _INTERROG_HDR = re.compile(r'(?:self[- ]?interrogat(?:ion|ing|e)?|tự vấn)', re.I)
 
@@ -47,7 +48,7 @@ def _update_fence(raw: str, fence_run: str) -> tuple[str, bool]:
 
 
 def check(path: Path) -> list[str]:
-    lines = path.read_text(encoding='utf-8', errors='replace').splitlines()
+    lines = unicodedata.normalize('NFC', path.read_text(encoding='utf-8', errors='replace')).splitlines()
     steps: dict[int, int] = {}
     answers: dict[int, int] = {}
     answer_candidates: list[tuple[int, int, bool, int]] = []
@@ -60,7 +61,7 @@ def check(path: Path) -> list[str]:
         fence_run, skip = _update_fence(raw, fence_run)
         if skip:
             continue
-        body = _PREFIX.sub('', raw, count=1)
+        body = _PREFIX.sub('', raw, count=1).replace('**', '').replace('__', '').replace('`', '')
         if m := _STEP.match(body):
             in_interrog = False
             if has_interrog_hdr and not any(in_hdr for _, _, in_hdr, _ in answer_candidates):
@@ -84,7 +85,7 @@ def check(path: Path) -> list[str]:
                     findings.append(f"[HEDGE] {path}:{n} | S{step} {status} cites `{u.group(0)}` — score FAIL or hold as Q, never PASS")
         elif m := _STRUCK_Q.match(body):
             in_interrog = False
-            q_rest = m.group(2)
+            q_rest = body[m.end(1):].replace('~~', '')
             has_block = bool(_OPEN_Q_NEG.search(q_rest)) or bool(_UNVERIFIED.search(_NEGATED_UNVERIFIED.sub('', q_rest)))
             if has_block:
                 findings.append(f"[HOLD] {path}:{n} | open blocking question {m.group(1)} — push and deploy stay held until resolved (agent.A4 / B7)")

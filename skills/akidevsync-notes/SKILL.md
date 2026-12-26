@@ -5,7 +5,7 @@ description: Read and edit a project's `.akidevsync/notes.json` task/note file �
 
 # akidevsync-notes — edit a project's Aki-Dev-Sync task file safely
 
-The Aki-Dev-Sync app stores every project's task list at `<project>/.akidevsync/notes.json` (schema: `about`, `schema`, `notes`, `tasks[]`, `updated_at`; each task has `id`, `title`, `detail`, `done`, `pin`, `wish`, `created_at`, `updated_at` in epoch-ms). The file is normally gitignored (`.akidevsync/` — the app excludes it from PUSH/PULL by default too), so edits here are local-only and never show up in `git diff`.
+The Aki-Dev-Sync app stores every project's task list at `<project>/.akidevsync/notes.json` (schema: `about`, `schema`, `notes`, `tasks[]`, `updated_at`; each task has `id`, `title`, `detail`, `done`, `pin`, `wish`, `created_at`, `updated_at` in epoch-ms). Many repos git-ignore the file: there an edit never shows in `git diff`, and two trees compared through git look the same while their task lists differ.
 
 **Never hand-edit the JSON with the Edit tool.** The app itself reads/writes this file, so any mutation must match its exact formatting (2-space indent, `ensure_ascii=False` so Vietnamese text stays literal, alphabetical per-task key order, a trailing newline) or the next diff a human looks at gets noisy for no reason. Always go through the bundled script:
 
@@ -18,6 +18,8 @@ python3 ~/.claude/skills/akidevsync-notes/scripts/notes_cli.py <path-to-notes.js
 ## Locating the file
 
 `find <project-root> -maxdepth 2 -name notes.json -path '*/.akidevsync/*'` (or just check `<cwd>/.akidevsync/notes.json`). If it does not exist, the project has never opened in Aki-Dev-Sync, or task notes were never migrated — **do not create one uninvited**. Only run `... init` when the user explicitly asks to start tracking tasks for a project that doesn't use the app.
+
+**Which copy is it?** `list` prints the path and the time of the last write first. A folder that an instruction file calls a copy of one on another machine (`akiopen` § Scan) may be behind, and an edit there can be lost at the next sync: read and edit the original; out of reach: edit nothing, and say that it is a copy, and its time.
 
 ## Commands
 
@@ -45,4 +47,4 @@ A recurring use: the user pins a wish/bug note while working, ships a release, t
 
 ## What this skill does not do
 
-It has no opinion on the app's UI, sync, or release process — it only edits `notes.json`. Never touch other files in `.akidevsync/`, never run git commands on this path (it's meant to stay untracked), and never bulk-delete tasks without the user naming them explicitly.
+It has no opinion on the app's UI, sync, or release process — it only edits `notes.json`. Never touch other files in `.akidevsync/`, never run git commands on this path (whether it is tracked is the owner's choice), and never bulk-delete tasks without the user naming them explicitly.

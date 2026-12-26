@@ -62,8 +62,16 @@ def find_task(data, task_id):
     sys.exit(f"error: no task with id {task_id!r}")
 
 
+def last_write(data):
+    ms = data.get("updated_at")
+    if not isinstance(ms, int):
+        return "at an unknown time"
+    return time.strftime("%Y-%m-%d %H:%M %z", time.localtime(ms / 1000))
+
+
 def cmd_list(args):
     data = load(args.path)
+    print(f"# {Path(args.path).resolve()} · last written {last_write(data)}")
     tasks = data["tasks"]
     if args.pin:
         tasks = [t for t in tasks if t["pin"]]

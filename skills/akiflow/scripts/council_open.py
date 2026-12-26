@@ -294,7 +294,7 @@ def main():
 
 ## pinned
 
-PROBLEM   — (lead: one paragraph, what was actually asked. This is a working restatement and it is NOT the anchor; where the two disagree, the anchor above wins and the restatement is the thing that is wrong)
+REFERENTS — (lead: when the owner's message answers the agent, the agent text each answer refers to, quoted; otherwise "none". Never a restatement of the request: the anchor above is the only statement of it)
 CONTEXT   — (lead: what a specialist must know that it cannot read from the repo)
 GOAL      — (lead: what "done" looks like for the whole session)
 ROSTER    — (lead: every agent name, what it owns, and its turn-number block)

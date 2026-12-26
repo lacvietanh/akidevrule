@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # release_lint.py — mechanical checks for the release record surfaces RULE-release.md owns: CHANGELOG.md shape (C1) and releases.json parity + highlight (C2–C4).
-# Usage: release_lint.py [--latest] [--all] <project-dir|CHANGELOG.md> [...]   --latest checks only the newest version block (the B7 gate scope).
+# Usage: release_lint.py [--latest] [--all] <project-dir|CHANGELOG.md> [...]   --latest checks the top block (plus the next block if top is an empty [Unreleased]) and newest-shipped parity.
 # Output: [TAG] path:line | short label      Exit: 0 clean or review tags only · 1 any verdict tag · 2 usage error.   Same grammar as scythe.py.
 # Verdict tags: [ORDER] sections out of canonical order · [SECTION] heading outside the closed vocabulary or duplicated · [LEVEL] version/section heading at the wrong level · [VERSION] `v`-prefixed version in CHANGELOG or releases.json (A3) · [PARITY] version present in one surface and absent from the other · [TYPE] releases.json type outside new|improved|fixed|internal · [HILITE] C2 highlight shape violation (>2 highlights, not first in changes[], or on fixed/internal).
 # Review tags (candidates for judgment: printed after the verdicts, never auto-fixed, never changing the exit code): [HILITE] a version with a `new` change and no `highlight: true` line — a candidate for C2 judgment · [SPARSE] a top-level CHANGELOG bullet in the checked block(s) with fewer than 12 words outside code spans and link targets — a candidate for C1's per-bullet contract.
@@ -22,7 +22,7 @@ _SECTION = re.compile(r'^(#+)\s*(.+?)\s*$')
 _BULLET = re.compile(r'^[-*+]\s+\S')
 _CODE_OR_TARGET = re.compile(r'`[^`]*`|\]\([^)]*\)')
 _WORD = re.compile(r'[^\W_]+')
-_FENCE = re.compile(r'^[ \t]*(`{3,}|~{3,})')
+_FENCE = re.compile(r'^ {0,3}(`{3,}|~{3,})')
 
 
 def _bare_ver(v: str) -> str:
@@ -99,6 +99,10 @@ def lint_changelog(path: Path, latest: bool) -> tuple[list[str], list[str], list
     lines = path.read_text(encoding='utf-8', errors='replace').splitlines()
     all_blocks = _changelog_blocks(lines)
     blocks = all_blocks[:1] if latest else all_blocks
+    if latest and len(all_blocks) > 1:
+        top, following = all_blocks[:2]
+        if (top['version'] or '').lower() == 'unreleased' and not top['sections'] and not _bullets(lines, top['line'], following['line'] - 1):
+            blocks = all_blocks[:2]
     findings: list[str] = []
     for b in blocks:
         if b['version'] is None:
@@ -123,9 +127,8 @@ def lint_changelog(path: Path, latest: bool) -> tuple[list[str], list[str], list
         if uniq_std != sorted(uniq_std, key=SECTIONS.index):
             expected = ', '.join(sorted(uniq_std, key=SECTIONS.index))
             findings.append(f"[ORDER] {path}:{b['line']} | {b['version']}: {', '.join(uniq_std)} — expected {expected}")
-    scoped_versions = [_bare_ver(b['version']) for b in blocks if b['version']]
-    all_versions = [_bare_ver(b['version']) for b in all_blocks if b['version']]
-    return findings, review_sparse(path, lines, blocks, all_blocks), scoped_versions, all_versions
+    shipped = [_bare_ver(b['version']) for b in all_blocks if b['version'] and b['version'].lower() != 'unreleased']
+    return findings, review_sparse(path, lines, blocks, all_blocks), shipped[:1] if latest else shipped, shipped
 
 
 def lint_releases(path: Path, changelog_versions: list[str], all_changelog_versions: list[str], latest: bool) -> tuple[list[str], list[str]]:
@@ -135,9 +138,9 @@ def lint_releases(path: Path, changelog_versions: list[str], all_changelog_versi
         data = json.loads(path.read_text(encoding='utf-8'))
     except (OSError, json.JSONDecodeError) as e:
         return [f"[PARITY] {path}:1 | unreadable releases.json ({e})"], []
-    items = data if isinstance(data, list) else data.get('releases', [])
-    if latest:
-        items = items[:1]
+    items = data.get('releases') if isinstance(data, dict) else data
+    if not isinstance(items, list) or any(not isinstance(r, dict) for r in items):
+        return [f"[PARITY] {path}:1 | expected a list of release objects"], []
     text = path.read_text(encoding='utf-8').splitlines()
 
     def line_of(version: str) -> int:
@@ -149,11 +152,12 @@ def lint_releases(path: Path, changelog_versions: list[str], all_changelog_versi
 
     raw_versions = [str(r.get('version', '')) for r in items]
     json_versions = [_bare_ver(rv) for rv in raw_versions]
-    for v in [x for x in changelog_versions if x.lower() != 'unreleased']:
-        if v not in json_versions:
-            findings.append(f"[PARITY] {path}:1 | CHANGELOG version {v} has no releases.json entry")
-    # Reverse check needs the full history: with [Unreleased] on top, --latest's one block never holds the newest shipped version.
-    for r, rv, v in zip(items, raw_versions, json_versions):
+    for v in changelog_versions:
+        if json_versions.count(v) != 1:
+            findings.append(f"[PARITY] {path}:1 | expected exactly one releases.json entry for {v}")
+    for i, (r, rv, v) in enumerate(zip(items, raw_versions, json_versions)):
+        if latest and i and v not in changelog_versions:
+            continue
         n = line_of(v)
         if rv[:1].lower() == 'v':
             findings.append(f"[VERSION] {path}:{n} | releases.json version `{rv}` carries a `v` prefix — A3 requires bare semver")

@@ -76,7 +76,7 @@ These exist because a later `git add` can swallow files meant for an earlier com
 
 - Use **Conventional Commits**: `type(scope): short summary`. Body optional, in imperative mood, explaining *why* when it isn't obvious.
 - **No model-credit trailer** (`RULE-agent-behavior.md` B4): no `Co-Authored-By:` or similar line — the commit carries only the human-authored intent.
-- Match the language and style already used in the repo's recent commit history (`git log --oneline -15` to check).
+- English (`coding.A1`) unless the project's `CLAUDE.md` names another language; scope names, length and body habits follow the repo's recent history (`git log --oneline -15`).
 
 ## Boundaries
 

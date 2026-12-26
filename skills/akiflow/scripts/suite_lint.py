@@ -135,11 +135,16 @@ def _home_kind(expr: str, is_home) -> str:
 
 def _shell_home_kind(token: str, is_home) -> str:
     """The same verdict for one shell or PowerShell word; a ${NAME…} modifier (:?, :-, %) is dropped before the name is judged."""
-    t = SHELL_MODIFIER.sub(r'${\1}', token.strip().strip('"\''))
+    word = token.strip()
+    if word.startswith(("'$", "'~", '"~')):
+        return ''
+    t = SHELL_MODIFIER.sub(r'${\1}', word.strip('"\''))
     m = re.match(r'(?:~|(?i:\$env:(?:USERPROFILE|HOME))|\$\{?([A-Za-z_]\w*)\}?)(?![\w])', t)
     if not m or (m.group(1) and m.group(1) != 'HOME' and not is_home(m.group(1))):
         return ''
     rest = t[m.end():].strip('"\'')
+    if word.endswith('*'):
+        rest = rest.replace('"', '').replace("'", '')
     return 'exact' if re.fullmatch(r'[\\/]?(?:\*|\.\*|\.\[!\.\]\*)?', rest) else 'under'
 
 

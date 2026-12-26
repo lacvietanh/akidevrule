@@ -18,7 +18,7 @@ _LINK = re.compile(r'\]\(([^)#\s]+\.md)(?:#[^)]*)?\)')
 _PLAN_REF = re.compile(r'(?:docs/)?plan/((?!done/)[\w./-]+\.md)')
 _PLAN_BRACE = re.compile(r'(?:docs/)?plan/((?!done/)(?:[\w./-]*/)?)\{([^}]+)\}\.md')
 _VERSION = re.compile(r'^##\s+\[')
-_FENCE = re.compile(r'^[ \t]*(`{3,}|~{3,})')
+_FENCE = re.compile(r'^ {0,3}(`{3,}|~{3,})')
 _SKIP_DIRS = {'node_modules', 'dist', 'build', 'out', 'target', 'vendor'}
 
 

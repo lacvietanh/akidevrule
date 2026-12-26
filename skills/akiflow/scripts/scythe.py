@@ -148,6 +148,20 @@ _TERMINAL = re.compile(r"""([.!?:;…→]|-->)[)"'\]*_`]*[ \t]*$""")
 _TRAILING_SPACES = re.compile(r'  $')
 
 
+_FENCE_RE = re.compile(r'^ {0,3}(`{3,}|~{3,})(.*)$')
+
+
+def _update_fence(raw: str, run: str) -> tuple[str, str]:
+    m = _FENCE_RE.match(raw)
+    if run:
+        if m and m.group(1)[0] == run[0] and len(m.group(1)) >= len(run) and not m.group(2).strip(' \t'):
+            return '', 'close'
+        return run, 'inside'
+    if m and not (m.group(1)[0] == '`' and '`' in m.group(2)):
+        return m.group(1), 'open'
+    return '', 'out'
+
+
 def _lint_md(path: str) -> list[str]:
     """Detect [WRAP] in markdown/mdx files."""
     findings = []
@@ -158,7 +172,6 @@ def _lint_md(path: str) -> list[str]:
         return findings
 
     front = False
-    fence = False
     fence_run = ''
     fence_marker: re.Pattern | None = None
     fence_body: list[tuple[int, str]] = []
@@ -173,21 +186,20 @@ def _lint_md(path: str) -> list[str]:
             if re.match(r'^---[ \t]*$', raw):
                 front = False
             continue
-        fm = re.match(r'^[ \t]*(`{3,}|~{3,})[ \t]*([A-Za-z0-9_+#-]*)', raw)
-        if fence:
-            # CommonMark: only a bare run of the opening character, at least as long as the opening run, closes the block; a ``` line inside a ```` block is content.
-            if fm and fm.group(1)[0] == fence_run[0] and len(fm.group(1)) >= len(fence_run) and not raw[fm.end(1):].strip():
-                if fence_marker is not None:
-                    findings.extend(_scan_comment_runs(path, fence_body, fence_marker, False))
-                fence, fence_run, fence_marker, fence_body = False, '', None, []
-                prevset = False
-            elif fence_marker is not None:
+        fence_run, state = _update_fence(raw, fence_run)
+        if state == 'close':
+            if fence_marker is not None:
+                findings.extend(_scan_comment_runs(path, fence_body, fence_marker, False))
+            fence_marker, fence_body, prevset = None, [], False
+            continue
+        if state == 'inside':
+            if fence_marker is not None:
                 fence_body.append((lineno, raw))
             continue
-        if fm:
-            fence, fence_run, fence_marker, fence_body = True, fm.group(1), _fence_marker(fm.group(2)), []
-            # A fence is a block boundary: the lines either side of it are not a wrapped pair.
-            prevset = False
+        if state == 'open':
+            info_m = _FENCE_RE.match(raw)
+            lang = info_m.group(2).strip().split()[0] if info_m and info_m.group(2).strip() else ''
+            fence_marker, fence_body, prevset = _fence_marker(lang), [], False
             continue
 
         if prevset:
@@ -204,6 +216,9 @@ def _lint_md(path: str) -> list[str]:
 
         prev = raw
         prevset = True
+
+    if fence_run and fence_marker is not None:
+        findings.extend(_scan_comment_runs(path, fence_body, fence_marker, False))
 
     return findings
 
@@ -226,12 +241,12 @@ def collect_files(target: str) -> list[str]:
     if p.is_dir():
         try:
             result = subprocess.run(
-                ['git', '-C', str(p), 'ls-files'],
-                capture_output=True, text=True, check=True
+                ['git', '-C', str(p), 'ls-files', '-z'],
+                capture_output=True, check=True
             )
             base = str(p).rstrip('/')
             out = []
-            for f in result.stdout.splitlines():
+            for f in result.stdout.decode('utf-8', 'replace').split('\0')[:-1]:
                 full = f"{base}/{f}"
                 if Path(full).is_file():
                     out.append(full)
@@ -253,7 +268,7 @@ _HEADING_RE = re.compile(r'^(#{1,6})\s+(.+?)\s*$')
 
 
 def _is_historical(path: str) -> bool:
-    norm = path.replace('\\', '/').lower()
+    norm = f"/{path.replace('\\', '/').lower().lstrip('/')}"
     return any(norm.endswith(p) if p.endswith('.md') else p in norm for p in _HISTORICAL_PARTS)
 
 
@@ -266,20 +281,14 @@ def _norm_heading(text: str) -> str:
 
 def _index_headings(md_path: Path) -> dict[str, int]:
     counts: dict[str, int] = {}
-    fence = False
     fence_run = ''
     try:
         lines = md_path.read_text(encoding='utf-8', errors='replace').splitlines()
     except OSError:
         return counts
     for raw_line in lines:
-        fm = re.match(r'^[ \t]*(`{3,}|~{3,})', raw_line)
-        if fence:
-            if fm and fm.group(1)[0] == fence_run[0] and len(fm.group(1)) >= len(fence_run):
-                fence, fence_run = False, ''
-            continue
-        if fm:
-            fence, fence_run = True, fm.group(1)
+        fence_run, state = _update_fence(raw_line, fence_run)
+        if state != 'out':
             continue
         hm = _HEADING_RE.match(raw_line)
         if hm:
@@ -288,7 +297,8 @@ def _index_headings(md_path: Path) -> dict[str, int]:
             code_m = re.match(r'^([A-Za-z]+\d+|§\d+)(?:\.|\s|$)', hm.group(2).strip())
             if code_m:
                 k = code_m.group(1).lower()
-                counts[k] = counts.get(k, 0) + 1
+                if k != full:
+                    counts[k] = counts.get(k, 0) + 1
     return counts
 
 
@@ -304,20 +314,14 @@ def _lint_refs(path: str, root: Path | None = None) -> list[str]:
         return []
 
     findings: list[str] = []
-    fence = False
     fence_run = ''
     base_dir = p.parent
     repo_root = root if root is not None else base_dir
     heading_cache: dict[Path, dict[str, int]] = {}
 
     for lineno, raw_line in enumerate(lines, 1):
-        fm = re.match(r'^[ \t]*(`{3,}|~{3,})', raw_line)
-        if fence:
-            if fm and fm.group(1)[0] == fence_run[0] and len(fm.group(1)) >= len(fence_run):
-                fence, fence_run = False, ''
-            continue
-        if fm:
-            fence, fence_run = True, fm.group(1)
+        fence_run, state = _update_fence(raw_line, fence_run)
+        if state != 'out':
             continue
 
         stripped = re.sub(r'https?://\S+', '', raw_line)

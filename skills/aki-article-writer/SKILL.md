@@ -32,7 +32,7 @@ Before spawning the Article Worker, read the project's own `CLAUDE.md` (or `docs
 | Field | Where to find it | Fallback |
 |---|---|---|
 | `tone` | `CLAUDE.md` project context | conservative and informative |
-| `lang` | `CLAUDE.md` or site locale config | `vi` |
+| `lang` | `CLAUDE.md` or site locale config | the language of the site's existing articles; none: English |
 | `schema_type` | `CLAUDE.md` or `docs/ref/seo.md` | `BlogPosting` |
 | `image_dir` | `CLAUDE.md` or `nuxt.config` public path | `public/images/articles/` |
 | `image_format` | `CLAUDE.md` | `webp` |
